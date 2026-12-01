@@ -6,19 +6,19 @@ venv/
 *.egg-info/
 
 # Bases de données
-*.db
-*.sqlite3
-*.db-wal
-*.db-shm
+**/*.db
+**/*.sqlite3
+**/*.db-wal
+**/*.db-shm
 
 # Stockage applicatif (contenu généré)
-storage/documents/*
-storage/preuves/*
-storage/cartographies/*
-storage/audits/*
-storage/exports/*
-storage/backups/*
-!storage/**/.gitkeep
+**/storage/documents/*
+**/storage/preuves/*
+**/storage/cartographies/*
+**/storage/audits/*
+**/storage/exports/*
+**/storage/backups/*
+!**/storage/**/.gitkeep
 
 # Node / frontend
 node_modules/
