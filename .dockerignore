@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/__pycache__
+**/.venv
+**/*.db
+**/*.db-wal
+**/*.db-shm
+**/.git
+backend/storage/documents/*
+backend/storage/preuves/*
+backend/storage/cartographies/*
+backend/storage/audits/*
+backend/storage/exports/*
+backend/storage/backups/*
+**/.secret_key
+**/.env
