@@ -71,9 +71,26 @@ PilotageSI/
 ├── database/         base SQLite (créée au premier lancement)
 ├── storage/          documents/, preuves/, cartographies/, audits/, exports/, backups/
 ├── docker/           docker-compose + Dockerfiles
-├── docs/             architecture.md, modele-donnees.md
+├── docs/             architecture.md, modele-donnees.md, docker.md, guide-utilisation.md
 └── scripts/          utilitaires (sauvegarde planifiée, lancement Windows)
 ```
+
+## Documentation
+
+- [Architecture](docs/architecture.md) — vue d'ensemble, diagrammes, choix techniques ;
+- [Modèle de données](docs/modele-donnees.md) — entités, relations, schéma SQLite ;
+- [Déploiement Docker](docs/docker.md) — image, volumes, sauvegardes, migration PostgreSQL ;
+- [Guide d'utilisation](docs/guide-utilisation.md) — modules, rôles, plan d'actions, exports.
+
+## Tests et CI
+
+```bash
+cd backend && python -m pytest tests/ -v      # 22 tests unitaires
+cd frontend && npm run test                   # 20 tests unitaires (vitest)
+```
+
+Le workflow `.github/workflows/ci.yml` exécute les deux suites et le build frontend à chaque
+push et sur chaque pull request.
 
 ## Sécurité
 
