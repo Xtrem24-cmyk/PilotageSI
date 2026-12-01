@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Bases de données
+*.db
+*.sqlite3
+*.db-wal
+*.db-shm
+
+# Stockage applicatif (contenu généré)
+storage/documents/*
+storage/preuves/*
+storage/cartographies/*
+storage/audits/*
+storage/exports/*
+storage/backups/*
+!storage/**/.gitkeep
+
+# Node / frontend
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environnement et secrets
+.env
+.env.*
+*.key
+.secret_key
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Journaux
+*.log
