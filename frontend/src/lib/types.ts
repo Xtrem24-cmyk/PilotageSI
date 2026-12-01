@@ -1,0 +1,217 @@
+export interface SI {
+  id: number;
+  code: string;
+  nom: string;
+  type: string;
+  description: string | null;
+  parent_id: number | null;
+  actif: boolean;
+}
+
+export interface Utilisateur {
+  id: number;
+  email: string;
+  nom: string;
+  prenom: string | null;
+  role: string;
+  actif: boolean;
+  dernier_login: string | null;
+  si_ids: number[];
+}
+
+export interface Projet {
+  id: number;
+  code: string | null;
+  nom: string;
+  description: string | null;
+  responsable_id: number | null;
+  date_debut: string | null;
+  date_fin: string | null;
+  budget_prevu: number;
+  budget_engage: number;
+  priorite: string;
+  statut: string;
+  avancement: number;
+  si_ids: number[];
+}
+
+export interface BudgetLigne {
+  id: number;
+  projet_id: number;
+  libelle: string;
+  annee: number | null;
+  montant_prevu: number;
+  montant_engage: number;
+  montant_realise: number;
+}
+
+export interface Tache {
+  id: number;
+  projet_id: number;
+  parent_id: number | null;
+  libelle: string;
+  description: string | null;
+  date_debut: string | null;
+  date_fin: string | null;
+  charge_prevue: number;
+  charge_reelle: number;
+  avancement: number;
+  est_jalon: boolean;
+  couleur: string | null;
+  ordre: number;
+}
+
+export interface Action {
+  id: number;
+  reference: string;
+  libelle: string;
+  description: string | null;
+  origine: string;
+  responsable_id: number | null;
+  si_id: number | null;
+  priorite: string;
+  date_cible: string | null;
+  etat: string;
+  avancement: number;
+  objet_type: string | null;
+  objet_id: number | null;
+  si_ids: number[];
+}
+
+export interface Referentiel {
+  id: number;
+  code: string;
+  nom: string;
+  description: string | null;
+  domaines: Domaine[];
+}
+
+export interface Domaine {
+  id: number;
+  reference: string;
+  libelle: string;
+  exigences?: Exigence[];
+}
+
+export interface Exigence {
+  id: number;
+  reference: string;
+  libelle: string;
+  description: string | null;
+}
+
+export interface Evaluation {
+  id: number;
+  exigence_id: number;
+  si_id: number;
+  statut: string;
+  maturite: number | null;
+  applicable: boolean;
+  commentaire: string | null;
+}
+
+export interface Risque {
+  id: number;
+  nom: string;
+  categorie: string;
+  description: string | null;
+  proprietaire: string | null;
+  si_ids: number[];
+}
+
+export interface Scenario {
+  id: number;
+  risque_id: number;
+  phase: string;
+  libelle: string;
+  impact: number;
+  vraisemblance: number;
+  criticite: number;
+  traitement: string | null;
+}
+
+export interface DocumentGed {
+  id: number;
+  titre: string;
+  description: string | null;
+  categorie_id: number | null;
+  statut: string;
+  version_courante: number;
+  si_ids: number[];
+}
+
+export interface DocumentVersion {
+  id: number;
+  numero: number;
+  nom_original: string;
+  taille_octets: number;
+  sha256: string;
+  auteur_id: number | null;
+  commentaire: string | null;
+  date_version: string | null;
+}
+
+export interface Preuve {
+  id: number;
+  nom: string;
+  description: string | null;
+  nom_fichier: string | null;
+  taille_octets: number | null;
+  si_ids: number[];
+}
+
+export interface Application {
+  id: number;
+  nom: string;
+  editeur: string | null;
+  version: string | null;
+  hebergement: string | null;
+  criticite: string | null;
+  si_ids: number[];
+}
+
+export interface Equipement {
+  id: number;
+  nom: string;
+  type_equipement: string;
+  site: string | null;
+  adresse_ip: string | null;
+  si_ids: number[];
+}
+
+export interface Flux {
+  id: number;
+  source_type: string;
+  source_id: number;
+  destination_type: string;
+  destination_id: number;
+  protocole: string | null;
+  port: string | null;
+  si_ids: number[];
+}
+
+export interface Audit {
+  id: number;
+  nom: string;
+  type_audit: string;
+  date_debut: string | null;
+  date_fin: string | null;
+  statut: string;
+  si_id: number | null;
+}
+
+export interface GlobalDashboard {
+  projets: { total: number; en_retard: number; en_cours: number; budget_total: number };
+  actions: { total: number; ouvertes: number; en_retard: number; par_etat: Record<string, number> };
+  risques: { total: number; critiques: number };
+  conformite: { has: number | null; nis2: number | null };
+  par_origine: { origine: string; total: number }[];
+}
+
+export interface DirectionDashboard {
+  kpis: { nom: string; valeur: number | string }[];
+  projets: { total: number; en_retard: number; avancement_moyen: number };
+  actions: { ouvertes: number; en_retard: number };
+  risques_critiques: number;
+  conformite: { has: number | null; nis2: number | null };
+}

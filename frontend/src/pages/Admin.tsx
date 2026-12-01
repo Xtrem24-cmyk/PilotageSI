@@ -1,0 +1,277 @@
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { api, downloadFile } from "@/lib/api";
+import type { SI, Utilisateur } from "@/lib/types";
+import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
+import { ROLES } from "@/lib/format";
+import { useSis } from "@/hooks/useSis";
+
+interface Journal {
+  id: number;
+  action: string;
+  objet_type: string | null;
+  objet_id: number | null;
+  details: string | null;
+  cree_le: string | null;
+  utilisateur_id: number | null;
+}
+interface Sauvegarde {
+  nom_fichier: string;
+  taille_octets: number;
+  date: string;
+}
+
+export default function Admin() {
+  const { siActif, setSiActif } = useSis();
+  const [onglet, setOnglet] = useState<"si" | "utilisateurs" | "sauvegardes" | "journal">("si");
+  const [sis, setSis] = useState<SI[]>([]);
+  const [utilisateurs, setUtilisateurs] = useState<Utilisateur[]>([]);
+  const [journal, setJournal] = useState<Journal[]>([]);
+  const [sauvegardes, setSauvegardes] = useState<Sauvegarde[]>([]);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [creationSi, setCreationSi] = useState(false);
+  const [creationUtilisateur, setCreationUtilisateur] = useState(false);
+
+  const charger = useCallback(() => {
+    setErreur(null);
+    const appels = [
+      api.get<SI[]>("/si").then(setSis),
+      api.get<Utilisateur[]>("/utilisateurs").then(setUtilisateurs).catch(() => setUtilisateurs([])),
+      api.get<Journal[]>("/ops/journal").then(setJournal).catch(() => setJournal([])),
+      api.get<Sauvegarde[]>("/ops/sauvegardes").then(setSauvegardes).catch(() => setSauvegardes([])),
+    ];
+    Promise.all(appels).catch((e) => setErreur(e.message));
+  }, []);
+
+  useEffect(charger, [charger]);
+
+  async function creerSauvegarde() {
+    setMessage(null);
+    setErreur(null);
+    try {
+      await api.post("/ops/sauvegardes");
+      setMessage("Sauvegarde créée.");
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
+  async function basculerUtilisateur(u: Utilisateur) {
+    try {
+      await api.patch(`/utilisateurs/${u.id}`, { actif: !u.actif });
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Administration"
+        subtitle="Systèmes d'information, utilisateurs, sauvegardes et journal d'audit"
+        actions={
+          <Select value={onglet} onChange={(e) => setOnglet(e.target.value as typeof onglet)} className="w-56">
+            <option value="si">Systèmes d'information</option>
+            <option value="utilisateurs">Utilisateurs</option>
+            <option value="sauvegardes">Sauvegardes</option>
+            <option value="journal">Journal d'audit</option>
+          </Select>
+        }
+      />
+      <ErrorBanner message={erreur} />
+      {message && <div className="mb-4 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{message}</div>}
+
+      {onglet === "si" && (
+        <Card title={`Systèmes d'information — ${sis.length}`} actions={<Button size="sm" onClick={() => setCreationSi(true)}>+ Nouveau SI</Button>}>
+          <DataTable
+            columns={[
+              { key: "code", header: "Code", render: (s: SI) => <span className="font-mono text-2xs">{s.code}</span> },
+              { key: "nom", header: "Nom", render: (s: SI) => (
+                <button className="font-medium text-primary hover:underline" onClick={() => setSiActif(s.id)}>{s.nom}</button>
+              ) },
+              { key: "type", header: "Type", render: (s: SI) => <Badge>{s.type}</Badge> },
+              { key: "actif", header: "Actif", render: (s: SI) => (s.actif ? "Oui" : "Non") },
+            ]}
+            rows={sis}
+            keyOf={(s) => s.id}
+          />
+        </Card>
+      )}
+
+      {onglet === "utilisateurs" && (
+        <Card title={`Utilisateurs — ${utilisateurs.length}`} actions={<Button size="sm" onClick={() => setCreationUtilisateur(true)}>+ Nouvel utilisateur</Button>}>
+          <DataTable
+            columns={[
+              { key: "email", header: "E-mail", render: (u: Utilisateur) => <span className="font-medium">{u.email}</span> },
+              { key: "nom", header: "Nom", render: (u: Utilisateur) => `${u.prenom ?? ""} ${u.nom}`.trim() },
+              { key: "role", header: "Rôle", render: (u: Utilisateur) => <Badge>{u.role}</Badge> },
+              { key: "si", header: "SI", render: (u: Utilisateur) => <span className="text-2xs">{u.si_ids.join(", ") || "Tous"}</span> },
+              { key: "actif", header: "Actif", render: (u: Utilisateur) => (
+                <Button size="sm" variant={u.actif ? "secondary" : "ghost"} onClick={() => basculerUtilisateur(u)}>
+                  {u.actif ? "Désactiver" : "Activer"}
+                </Button>
+              ) },
+            ]}
+            rows={utilisateurs}
+            keyOf={(u) => u.id}
+          />
+        </Card>
+      )}
+
+      {onglet === "sauvegardes" && (
+        <Card
+          title="Sauvegardes (backup.zip)"
+          actions={<Button size="sm" onClick={creerSauvegarde}>Créer une sauvegarde</Button>}
+        >
+          <p className="mb-3 text-2xs text-slate-400">
+            La sauvegarde contient la base SQLite et les fichiers stockés. Programmez une sauvegarde automatique via le planificateur Windows.
+          </p>
+          <DataTable
+            columns={[
+              { key: "nom", header: "Fichier", render: (s: Sauvegarde) => <span className="font-mono text-2xs">{s.nom_fichier}</span> },
+              { key: "taille", header: "Taille", render: (s: Sauvegarde) => `${(s.taille_octets / 1024 / 1024).toFixed(1)} Mo` },
+              { key: "date", header: "Date", render: (s: Sauvegarde) => s.date },
+              { key: "dl", header: "", render: (s: Sauvegarde) => (
+                <Button size="sm" variant="secondary" onClick={() => downloadFile(`/ops/sauvegardes/${s.nom_fichier}/telecharger`)}>Télécharger</Button>
+              ) },
+            ]}
+            rows={sauvegardes}
+            keyOf={(s) => s.nom_fichier}
+          />
+        </Card>
+      )}
+
+      {onglet === "journal" && (
+        <Card title={`Journal d'audit — ${journal.length} dernières entrées`}>
+          <DataTable
+            columns={[
+              { key: "date", header: "Date", render: (j: Journal) => <span className="text-2xs">{j.cree_le ?? "—"}</span> },
+              { key: "action", header: "Action", render: (j: Journal) => <Badge>{j.action}</Badge> },
+              { key: "objet", header: "Objet", render: (j: Journal) => j.objet_type ? `${j.objet_type} #${j.objet_id ?? ""}` : "—" },
+              { key: "details", header: "Détails", render: (j: Journal) => <span className="text-2xs">{j.details ?? "—"}</span> },
+              { key: "user", header: "Utilisateur", render: (j: Journal) => j.utilisateur_id ?? "—" },
+            ]}
+            rows={journal}
+            keyOf={(j) => j.id}
+          />
+        </Card>
+      )}
+
+      <FormulaireSI open={creationSi} onClose={() => setCreationSi(false)} onEnregistre={charger} />
+      <FormulaireUtilisateur open={creationUtilisateur} onClose={() => setCreationUtilisateur(false)} onEnregistre={charger} />
+    </div>
+  );
+}
+
+function FormulaireSI({ open, onClose, onEnregistre }: { open: boolean; onClose: () => void; onEnregistre: () => void }) {
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [form, setForm] = useState({ code: "", nom: "", type: "ehpad", description: "" });
+
+  useEffect(() => {
+    if (open) {
+      setForm({ code: "", nom: "", type: "ehpad", description: "" });
+      setErreur(null);
+    }
+  }, [open]);
+
+  async function soumettre(e: FormEvent) {
+    e.preventDefault();
+    setErreur(null);
+    try {
+      await api.post("/si", { ...form, description: form.description || null });
+      onEnregistre();
+      onClose();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  return (
+    <Modal open={open} title="Nouveau système d'information" onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      <form onSubmit={soumettre} className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Code"><Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} required maxLength={50} /></Field>
+          <Field label="Type">
+            <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+              {["direction", "ghs", "ehpad", "ssiad", "plateforme", "autre"].map((t) => <option key={t} value={t}>{t}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <Field label="Nom"><Input value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} required maxLength={200} /></Field>
+        <Field label="Description"><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
+          <Button type="submit">Créer</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function FormulaireUtilisateur({ open, onClose, onEnregistre }: { open: boolean; onClose: () => void; onEnregistre: () => void }) {
+  const { sis } = useSis();
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [form, setForm] = useState({ email: "", nom: "", prenom: "", mot_de_passe: "", role: "utilisateur", si_ids: [] as number[] });
+
+  useEffect(() => {
+    if (open) {
+      setForm({ email: "", nom: "", prenom: "", mot_de_passe: "", role: "utilisateur", si_ids: [] });
+      setErreur(null);
+    }
+  }, [open]);
+
+  async function soumettre(e: FormEvent) {
+    e.preventDefault();
+    setErreur(null);
+    try {
+      await api.post("/utilisateurs", { ...form, prenom: form.prenom || null });
+      onEnregistre();
+      onClose();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  return (
+    <Modal open={open} title="Nouvel utilisateur" onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      <form onSubmit={soumettre} className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="E-mail"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></Field>
+          <Field label="Rôle">
+            <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
+            </Select>
+          </Field>
+          <Field label="Nom"><Input value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} required /></Field>
+          <Field label="Prénom"><Input value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} /></Field>
+        </div>
+        <Field label="Mot de passe (10 caractères minimum)">
+          <Input type="password" value={form.mot_de_passe} onChange={(e) => setForm({ ...form, mot_de_passe: e.target.value })} required minLength={10} />
+        </Field>
+        <Field label="SI autorisés (aucun = tous)">
+          <div className="flex flex-wrap gap-3 rounded-md border border-border p-2">
+            {sis.map((s) => (
+              <label key={s.id} className="flex items-center gap-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.si_ids.includes(s.id)}
+                  onChange={(e) => setForm({ ...form, si_ids: e.target.checked ? [...form.si_ids, s.id] : form.si_ids.filter((i) => i !== s.id) })}
+                />
+                {s.nom}
+              </label>
+            ))}
+          </div>
+        </Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
+          <Button type="submit">Créer</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
