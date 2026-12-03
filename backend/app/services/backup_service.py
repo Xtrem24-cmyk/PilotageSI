@@ -32,6 +32,11 @@ def creer_sauvegarde(type_sauvegarde: str = "manuelle") -> Path:
         for fichier in racine_storage.rglob("*"):
             if fichier.is_file() and fichier.parent.name != "backups":
                 zf.write(fichier, arcname=str(fichier.relative_to(racine_storage.parent)))
+    # Chiffrement au repos de l'archive (clé .storage_key) ; les sauvegardes
+    # historiques en clair restent restaurables (détection automatique).
+    from app.services.chiffrement import chiffrer
+
+    chemin.write_bytes(chiffrer(chemin.read_bytes()))
     return chemin
 
 
@@ -62,8 +67,13 @@ def restaurer_sauvegarde(chemin: Path) -> dict:
     """
     if not chemin.exists():
         raise FileNotFoundError("Fichier de sauvegarde introuvable")
+    from io import BytesIO
+
+    from app.services.chiffrement import dechiffrer
+
     restaurees = []
-    with zipfile.ZipFile(chemin) as zf:
+    archive = BytesIO(dechiffrer(chemin.read_bytes()))
+    with zipfile.ZipFile(archive) as zf:
         noms = zf.namelist()
         if not any(n.startswith("database/") for n in noms):
             raise ValueError("Sauvegarde invalide : base de données absente")

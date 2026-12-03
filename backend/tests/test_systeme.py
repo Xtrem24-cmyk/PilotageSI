@@ -49,3 +49,41 @@ def test_acces_sans_jeton_refuse(client):
     assert r.status_code in (401, 403)
     r = navigateur_vierge.get("/api/v1/risques")
     assert r.status_code in (401, 403)
+
+
+def test_changement_mot_de_passe(client, auth_headers):
+    # Ancien endpoint en query param supprimé : le corps doit être JSON
+    r = client.post(
+        "/api/v1/auth/change-password",
+        headers=auth_headers,
+        json={"mot_de_passe_actuel": "ChangeMe!2025", "nouveau_mot_de_passe": "Nouveau!2025x"},
+    )
+    assert r.status_code == 200, r.text
+
+    # L'ancien mot de passe ne fonctionne plus, le nouveau oui
+    r = client.post("/api/v1/auth/login", json={"email": "admin@local", "mot_de_passe": "ChangeMe!2025"})
+    assert r.status_code in (400, 401)
+    r = client.post("/api/v1/auth/login", json={"email": "admin@local", "mot_de_passe": "Nouveau!2025x"})
+    assert r.status_code == 200
+
+    # Politique de robustesse : refus sans chiffre, refus trop court
+    r = client.post(
+        "/api/v1/auth/change-password",
+        headers=auth_headers,
+        json={"mot_de_passe_actuel": "Nouveau!2025x", "nouveau_mot_de_passe": "sans-chiffres"},
+    )
+    assert r.status_code == 422
+    r = client.post(
+        "/api/v1/auth/change-password",
+        headers=auth_headers,
+        json={"mot_de_passe_actuel": "Nouveau!2025x", "nouveau_mot_de_passe": "court1"},
+    )
+    assert r.status_code == 422
+
+    # On remet le mot de passe d'origine pour les autres tests
+    r = client.post(
+        "/api/v1/auth/change-password",
+        headers=auth_headers,
+        json={"mot_de_passe_actuel": "Nouveau!2025x", "nouveau_mot_de_passe": "ChangeMe!2025"},
+    )
+    assert r.status_code == 200

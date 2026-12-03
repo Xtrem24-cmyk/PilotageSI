@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.si import ROLES, SI_TYPES
 from app.schemas.base import ORMModel
@@ -43,6 +43,19 @@ class UtilisateurCreate(BaseModel):
     mot_de_passe: str = Field(min_length=10, max_length=128)
     role: str = "utilisateur"
     si_ids: list[int] = []
+
+
+class ChangePasswordIn(BaseModel):
+    """Corps JSON du changement de mot de passe personnel (jamais en paramètre d'URL)."""
+
+    mot_de_passe_actuel: str = Field(min_length=1, max_length=128)
+    nouveau_mot_de_passe: str = Field(min_length=10, max_length=128)
+    @field_validator("nouveau_mot_de_passe")
+    @classmethod
+    def robustesse(cls, valeur: str) -> str:
+        if not any(c.isalpha() for c in valeur) or not any(c.isdigit() for c in valeur):
+            raise ValueError("Le mot de passe doit contenir au moins une lettre et un chiffre")
+        return valeur
 
 
 class UtilisateurUpdate(BaseModel):

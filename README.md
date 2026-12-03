@@ -80,6 +80,7 @@ PilotageSI/
 - [Architecture](docs/architecture.md) — vue d'ensemble, diagrammes, choix techniques ;
 - [Modèle de données](docs/modele-donnees.md) — entités, relations, schéma SQLite ;
 - [Déploiement Docker](docs/docker.md) — image, volumes, sauvegardes, migration PostgreSQL ;
+- [Sécurité](docs/securite.md) — chiffrement, mots de passe, jetons, responsabilités d'exploitation ;
 - [Guide d'utilisation](docs/guide-utilisation.md) — modules, rôles, plan d'actions, exports.
 
 ## Tests et CI
@@ -94,10 +95,14 @@ push et sur chaque pull request.
 
 ## Sécurité
 
-- Mots de passe hachés (bcrypt), JWT signé localement, journal d'audit de toutes les opérations ;
+- Mots de passe hachés **Argon2id**, changement de mot de passe en interface (menu latéral) et
+  réinitialisation par l'admin, anti brute-force, journal d'audit de toutes les opérations ;
+- **chiffrement au repos** des fichiers (GED, preuves) et des sauvegardes `backup.zip` (Fernet AES + HMAC,
+  clé `.storage_key` hors base) ; aucun mot de passe ni secret en clair en base ;
 - validation et filtrage stricts des uploads (extensions, taille, SHA-256) ;
 - contrôle d'accès par rôle (admin, dsi, rssi, direction, auditeur, utilisateur) et périmètre par SI ;
-- OWASP : pas de secrets en base, en-têtes durcis, protection CSRF par jeton Bearer, requêtes paramétrées.
+- OWASP : pas de secrets en base, en-têtes durcis, cookies HttpOnly/Secure/SameSite, requêtes paramétrées ;
+- détail complet et responsabilités d'exploitation : [docs/securite.md](docs/securite.md).
 
 ## Évolutions prévues
 

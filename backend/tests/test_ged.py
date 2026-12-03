@@ -51,3 +51,40 @@ def test_document_versionnement(client, auth_headers):
     r = client.patch(f"/api/v1/ged/{document['id']}", headers=auth_headers, json={"statut": "archive"})
     assert r.status_code == 200
     assert r.json()["statut"] == "archive"
+
+
+def test_fichiers_chiffres_au_repos(client, auth_headers):
+    from pathlib import Path
+
+    from app.core.config import settings
+
+    secret = "Rapport confidentiel sécurité 2025"
+    r = client.post(
+        "/api/v1/ged",
+        headers=auth_headers,
+        json={"titre": "Test chiffrement", "categorie_id": 1, "si_principal_id": 1},
+    )
+    assert r.status_code in (200, 201), r.text
+    doc = r.json()
+
+    r = client.post(
+        f"/api/v1/ged/{doc['id']}/versions",
+        headers=auth_headers,
+        files={"fichier": ("secret.txt", secret.encode("utf-8"), "text/plain")},
+    )
+    assert r.status_code in (200, 201), r.text
+    version = r.json()
+
+    dossier = settings.storage_dir / "documents"
+    fichiers = list(dossier.glob("*"))
+    assert fichiers, "aucun fichier stocké"
+    # Aucun fichier sur disque ne doit contenir le texte en clair, et tous sont chiffrés (Fernet)
+    for fichier in fichiers:
+        brut = fichier.read_bytes()
+        assert secret.encode("utf-8") not in brut
+        assert brut.startswith(b"gAAAAA")  # jeton Fernet
+
+    # Le téléchargement restitue le contenu d'origine
+    r = client.get(f"/api/v1/ged/versions/{version['id']}/telecharger", headers=auth_headers)
+    assert r.status_code == 200
+    assert r.content == secret.encode("utf-8")

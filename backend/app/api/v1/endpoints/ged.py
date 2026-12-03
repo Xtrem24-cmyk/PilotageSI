@@ -135,7 +135,9 @@ async def deposer_version(
     nom_fichier = f"{uuid.uuid4().hex}.{extension}"
     dossier = settings.storage_dir / "documents"
     dossier.mkdir(parents=True, exist_ok=True)
-    (dossier / nom_fichier).write_bytes(contenu)
+    from app.services.chiffrement import chiffrer
+
+    (dossier / nom_fichier).write_bytes(chiffrer(contenu))
     version = DocumentVersion(
         document_id=document_id,
         numero=doc.version_courante,
@@ -179,7 +181,9 @@ async def versions_document(document_id: int, db: DbDep):
 
 @router.get("/versions/{version_id}/telecharger")
 async def telecharger(version_id: int, db: DbDep):
-    from fastapi.responses import FileResponse
+    from fastapi.responses import Response
+
+    from app.services.chiffrement import dechiffrer
 
     version = await db.get(DocumentVersion, version_id)
     if not version:
@@ -187,4 +191,9 @@ async def telecharger(version_id: int, db: DbDep):
     chemin = settings.storage_dir / "documents" / version.nom_fichier
     if not chemin.exists():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Fichier absent du stockage")
-    return FileResponse(chemin, filename=version.nom_original)
+    contenu = dechiffrer(chemin.read_bytes())
+    return Response(
+        content=contenu,
+        media_type=version.mime_type or "application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{version.nom_original}"'},
+    )

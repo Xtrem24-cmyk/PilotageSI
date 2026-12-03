@@ -19,7 +19,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.si import Utilisateur
-from app.schemas.si import LoginIn, TokenOut, UtilisateurRead
+from app.schemas.si import ChangePasswordIn, LoginIn, TokenOut, UtilisateurRead
 from app.services.si_service import log_audit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -95,11 +95,12 @@ async def me(user: UserDep, db: DbDep):
 
 
 @router.post("/change-password")
-async def change_password(mot_de_passe_actuel: str, nouveau: str, user: UserDep, db: DbDep):
-    if not verify_password(mot_de_passe_actuel, user.mot_de_passe):
+async def change_password(payload: ChangePasswordIn, user: UserDep, db: DbDep):
+    """Changement de mot de passe par l'utilisateur lui-même (corps JSON, jamais en query)."""
+    if not verify_password(payload.mot_de_passe_actuel, user.mot_de_passe):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Mot de passe actuel incorrect")
-    if len(nouveau) < 10:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le nouveau mot de passe doit contenir au moins 10 caractères")
-    user.mot_de_passe = hash_password(nouveau)
+    if verify_password(payload.nouveau_mot_de_passe, user.mot_de_passe):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Le nouveau mot de passe doit être différent de l'actuel")
+    user.mot_de_passe = hash_password(payload.nouveau_mot_de_passe)
     await log_audit(db, user.id, "CHANGE_PASSWORD", "utilisateur", user.id, None, None)
     return {"detail": "Mot de passe modifié"}
