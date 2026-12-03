@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy import func, select
+
+from app.core.deps import DbDep, UserDep, get_user_si_ids, require_roles
+from app.models.action import Action
+from app.models.si import RattachementSI
+from app.schemas.action import ActionCreate, ActionRead, ActionUpdate
+from app.services.si_service import filtre_si, get_si_ids, log_audit, set_si_ids
+
+router = APIRouter(prefix="/actions", tags=["actions"], dependencies=[Depends(require_roles("dsi", "rssi", "direction", "auditeur", "utilisateur"))])
+
+
+async def _action_read(db, action: Action) -> ActionRead:
+    data = ActionRead.model_validate(action, from_attributes=True)
+    data.si_ids = await get_si_ids(db, "action", action.id)
+    if action.responsable_id:
+        from app.models.si import Utilisateur
+        responsable = await db.get(Utilisateur, action.responsable_id)
+        data.responsable_nom = responsable.nom_complet if responsable else None
+    return data
+
+
+@router.get("", response_model=list[ActionRead])
+async def liste_actions(
+    db: DbDep,
+    user: UserDep,
+    etat: str | None = None,
+    origine: str | None = None,
+    priorite: str | None = None,
+    responsable_id: int | None = None,
+    si_id: int | None = None,
+    en_retard: bool | None = None,
+    limite: int = Query(default=500, le=2000),
+):
+    from datetime import date as d
+
+    query = select(Action).order_by(Action.date_cible.is_(None), Action.date_cible, Action.id.desc())
+    perimetre = await get_user_si_ids(db, user)
+    query = filtre_si(query, "action", perimetre, Action.id)
+    if etat:
+        query = query.where(Action.etat == etat)
+    if origine:
+        query = query.where(Action.origine == origine)
+    if priorite:
+        query = query.where(Action.priorite == priorite)
+    if responsable_id:
+        query = query.where(Action.responsable_id == responsable_id)
+    if en_retard:
+        query = query.where(Action.etat.in_(("a_faire", "en_cours", "bloquee")), Action.date_cible < d.today().isoformat())
+    actions = (await db.scalars(query.limit(limite))).all()
+    if si_id:
+        ids = set((await db.scalars(
+            select(RattachementSI.objet_id).where(
+                RattachementSI.objet_type == "action", RattachementSI.si_id == si_id
+            )
+        )).all())
+        actions = [a for a in actions if a.id in ids]
+    return [await _action_read(db, a) for a in actions]
+
+
+@router.post("", response_model=ActionRead, status_code=201)
+async def creer_action(payload: ActionCreate, db: DbDep, user: UserDep):
+    donnees = payload.model_dump()
+    si_ids = donnees.pop("si_ids", [])
+    action = Action(**donnees)
+    n = await db.scalar(select(func.count(Action.id)))
+    action.reference = f"ACT-{action.date_cible[:4] if action.date_cible else '2025'}-{(n or 0) + 1:04d}"
+    db.add(action)
+    await db.flush()
+    await set_si_ids(db, "action", action.id, si_ids)
+    await log_audit(db, user.id, "CREATE", "action", action.id, {"reference": action.reference}, None)
+    return await _action_read(db, action)
+
+
+@router.get("/{action_id}", response_model=ActionRead)
+async def detail_action(action_id: int, db: DbDep):
+    action = await db.get(Action, action_id)
+    if not action:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Action introuvable")
+    return await _action_read(db, action)
+
+
+@router.patch("/{action_id}", response_model=ActionRead)
+async def modifier_action(action_id: int, payload: ActionUpdate, db: DbDep, user: UserDep):
+    action = await db.get(Action, action_id)
+    if not action:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Action introuvable")
+    donnees = payload.model_dump(exclude_unset=True)
+    si_ids = donnees.pop("si_ids", None)
+    for champ, valeur in donnees.items():
+        setattr(action, champ, valeur)
+    if action.etat == "terminee":
+        action.date_cloture = action.date_cible
+    if si_ids is not None:
+        await set_si_ids(db, "action", action.id, si_ids)
+    await log_audit(db, user.id, "UPDATE", "action", action.id, None, None)
+    return await _action_read(db, action)
+
+
+@router.delete("/{action_id}", status_code=204)
+async def supprimer_action(action_id: int, db: DbDep, user: UserDep):
+    action = await db.get(Action, action_id)
+    if not action:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Action introuvable")
+    await db.delete(action)
+    await log_audit(db, user.id, "DELETE", "action", action_id, {"reference": action.reference}, None)

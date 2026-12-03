@@ -1,0 +1,34 @@
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: docker/backend.Dockerfile
+    container_name: pilotagesi
+    ports:
+      - "8000:8000"
+    volumes:
+      - pilotagesi-data:/data
+    environment:
+      PILOTAGESI_ENV: serveur
+      # Renseignez ces variables pour personnaliser le compte administrateur initial
+      # PILOTAGESI_FIRST_ADMIN_EMAIL: admin@local
+      # PILOTAGESI_FIRST_ADMIN_PASSWORD: ChangeMe!2025
+    restart: unless-stopped
+
+  # Option future : migration PostgreSQL.
+  # 1) décommentez ce service, 2) passez PILOTAGESI_DATABASE_URL à
+  #    postgresql+asyncpg://pilotagesi:MOT_DE_PASSE@db:5432/pilotagesi
+  # 3) ajoutez psycopg[binary] ou asyncpg aux requirements.
+  #
+  # db:
+  #   image: postgres:16-alpine
+  #   environment:
+  #     POSTGRES_DB: pilotagesi
+  #     POSTGRES_USER: pilotagesi
+  #     POSTGRES_PASSWORD: MOT_DE_PASSE
+  #   volumes:
+  #     - pilotagesi-db:/var/lib/postgresql/data
+  #   restart: unless-stopped
+
+volumes:
+  pilotagesi-data:

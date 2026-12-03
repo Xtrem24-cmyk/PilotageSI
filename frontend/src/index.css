@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply text-slate-800;
+  }
+  body {
+    @apply bg-slate-100 antialiased;
+  }
+}
+
+@layer components {
+  .kpi-card {
+    @apply rounded-lg border border-border bg-white p-4 shadow-sm;
+  }
+  .kpi-value {
+    @apply text-2xl font-bold text-slate-900;
+  }
+  .page-title {
+    @apply text-xl font-semibold text-slate-900;
+  }
+}
