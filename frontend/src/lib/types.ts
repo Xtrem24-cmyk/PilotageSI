@@ -200,18 +200,25 @@ export interface Audit {
   si_id: number | null;
 }
 
+export interface TauxParSi {
+  si_id: number;
+  taux: number;
+  maturite?: number | null;
+}
+
 export interface GlobalDashboard {
-  projets: { total: number; en_retard: number; en_cours: number; budget_total: number };
-  actions: { total: number; ouvertes: number; en_retard: number; par_etat: Record<string, number> };
-  risques: { total: number; critiques: number };
-  conformite: { has: number | null; nis2: number | null };
-  par_origine: { origine: string; total: number }[];
+  projets: { total: number; en_retard: number; en_cours: number; avancement_moyen: number; budget_prevu_total: number };
+  actions: { ouvertes: number; en_retard: number; critiques: number; par_origine: Record<string, number>; par_etat: Record<string, number> };
+  risques: { total: number; critiques: number; majeurs: number };
+  conformite_has: TauxParSi[];
+  conformite_nis2: TauxParSi[];
+  ged: { documents: number };
+  audits: { en_cours: number };
 }
 
 export interface DirectionDashboard {
   kpis: { nom: string; valeur: number | string }[];
-  projets: { total: number; en_retard: number; avancement_moyen: number };
-  actions: { ouvertes: number; en_retard: number };
-  risques_critiques: number;
-  conformite: { has: number | null; nis2: number | null };
+  conformite_has: TauxParSi[];
+  conformite_nis2: TauxParSi[];
+  avancement_projets_moyen: number;
 }

@@ -4,7 +4,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pi
 import { api } from "@/lib/api";
 import type { GlobalDashboard } from "@/lib/types";
 import { Card, ErrorBanner, PageHeader, Spinner } from "@/components/ui";
-import { libelle } from "@/lib/format";
+import { libelle, tauxPourSi } from "@/lib/format";
 import { useSis, siQuery } from "@/hooks/useSis";
 
 const COULEURS = ["#0e7490", "#f59e0b", "#ef4444", "#22c55e", "#8b5cf6", "#64748b", "#e11d48", "#0ea5e9", "#84cc16"];
@@ -25,15 +25,18 @@ export default function DashboardGlobal() {
   if (erreur) return <ErrorBanner message={erreur} />;
   if (!data) return <Spinner />;
 
-  const kpis = [
-    { label: "Projets", valeur: data.projets.total, lien: "/projets", alerte: data.projets.en_retard > 0 ? `${data.projets.en_retard} en retard` : null },
-    { label: "Actions ouvertes", valeur: data.actions.ouvertes, lien: "/actions", alerte: data.actions.en_retard > 0 ? `${data.actions.en_retard} en retard` : null },
-    { label: "Risques critiques", valeur: data.risques.critiques, lien: "/risques", alerte: data.risques.critiques > 0 ? "Action requise" : null },
-    { label: "Conformité HAS", valeur: data.conformite.has != null ? `${data.conformite.has} %` : "—", lien: "/has", alerte: null },
-    { label: "Conformité NIS2", valeur: data.conformite.nis2 != null ? `${data.conformite.nis2} %` : "—", lien: "/conformite", alerte: null },
-  ];
+  const tauxHas = tauxPourSi(data.conformite_has ?? [], siActif);
+  const tauxNis2 = tauxPourSi(data.conformite_nis2 ?? [], siActif);
+  const parOrigine = Object.entries(data.actions?.par_origine ?? {}).map(([k, v]) => ({ nom: libelle(k), valeur: v }));
+  const parEtat = Object.entries(data.actions?.par_etat ?? {}).map(([k, v]) => ({ nom: libelle(k), valeur: v }));
 
-  const parEtat = Object.entries(data.actions.par_etat).map(([k, v]) => ({ nom: libelle(k), valeur: v }));
+  const kpis = [
+    { label: "Projets", valeur: data.projets?.total ?? 0, lien: "/projets", alerte: (data.projets?.en_retard ?? 0) > 0 ? `${data.projets.en_retard} en retard` : null },
+    { label: "Actions ouvertes", valeur: data.actions?.ouvertes ?? 0, lien: "/actions", alerte: (data.actions?.en_retard ?? 0) > 0 ? `${data.actions.en_retard} en retard` : null },
+    { label: "Risques critiques", valeur: data.risques?.critiques ?? 0, lien: "/risques", alerte: (data.risques?.critiques ?? 0) > 0 ? "Action requise" : null },
+    { label: "Conformité HAS", valeur: tauxHas != null ? `${tauxHas} %` : "—", lien: "/has", alerte: null },
+    { label: "Conformité NIS2", valeur: tauxNis2 != null ? `${tauxNis2} %` : "—", lien: "/conformite", alerte: null },
+  ];
 
   return (
     <div>
@@ -57,14 +60,18 @@ export default function DashboardGlobal() {
       </div>
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Actions par origine">
-          <ResponsiveContainer width="100%" height={280}>
-            <BarChart data={data.par_origine.map((o) => ({ ...o, origine: libelle(o.origine) }))}>
-              <XAxis dataKey="origine" fontSize={11} />
-              <YAxis allowDecimals={false} fontSize={11} />
-              <Tooltip />
-              <Bar dataKey="total" fill="#0e7490" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+          {parOrigine.length === 0 ? (
+            <div className="py-10 text-center text-sm text-slate-400">Aucune action ouverte</div>
+          ) : (
+            <ResponsiveContainer width="100%" height={280}>
+              <BarChart data={parOrigine}>
+                <XAxis dataKey="nom" fontSize={11} />
+                <YAxis allowDecimals={false} fontSize={11} />
+                <Tooltip />
+                <Bar dataKey="valeur" fill="#0e7490" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </Card>
         <Card title="Actions par état">
           {parEtat.length === 0 ? (
