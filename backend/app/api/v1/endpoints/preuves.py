@@ -67,7 +67,9 @@ async def creer_preuve(
         nom_fichier = f"{uuid.uuid4().hex}.{extension}"
         dossier = settings.storage_dir / "preuves"
         dossier.mkdir(parents=True, exist_ok=True)
-        (dossier / nom_fichier).write_bytes(contenu)
+        from app.services.chiffrement import chiffrer
+
+        (dossier / nom_fichier).write_bytes(chiffrer(contenu))
         sha = hashlib.sha256(contenu).hexdigest()
     preuve = Preuve(
         nom=nom, description=description, date_obtention=date_obtention, version=version,
@@ -152,7 +154,9 @@ async def delier_preuve(preuve_id: int, objet_type: str, objet_id: int, db: DbDe
 
 @router.get("/{preuve_id}/telecharger")
 async def telecharger_preuve(preuve_id: int, db: DbDep):
-    from fastapi.responses import FileResponse
+    from fastapi.responses import Response
+
+    from app.services.chiffrement import dechiffrer
 
     preuve = await db.get(Preuve, preuve_id)
     if not preuve or not preuve.nom_fichier:
@@ -160,4 +164,9 @@ async def telecharger_preuve(preuve_id: int, db: DbDep):
     chemin = settings.storage_dir / "preuves" / preuve.nom_fichier
     if not chemin.exists():
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Fichier absent du stockage")
-    return FileResponse(chemin, filename=preuve.nom)
+    contenu = dechiffrer(chemin.read_bytes())
+    return Response(
+        content=contenu,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{preuve.nom}"'},
+    )

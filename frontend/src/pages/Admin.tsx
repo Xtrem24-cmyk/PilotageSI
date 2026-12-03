@@ -32,6 +32,7 @@ export default function Admin() {
   const [message, setMessage] = useState<string | null>(null);
   const [creationSi, setCreationSi] = useState(false);
   const [creationUtilisateur, setCreationUtilisateur] = useState(false);
+  const [reinitUtilisateur, setReinitUtilisateur] = useState<Utilisateur | null>(null);
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -114,6 +115,11 @@ export default function Admin() {
                   {u.actif ? "Désactiver" : "Activer"}
                 </Button>
               ) },
+              { key: "mdp", header: "Mot de passe", render: (u: Utilisateur) => (
+                <Button size="sm" variant="secondary" onClick={() => setReinitUtilisateur(u)}>
+                  Réinitialiser
+                </Button>
+              ) },
             ]}
             rows={utilisateurs}
             keyOf={(u) => u.id}
@@ -162,6 +168,7 @@ export default function Admin() {
 
       <FormulaireSI open={creationSi} onClose={() => setCreationSi(false)} onEnregistre={charger} />
       <FormulaireUtilisateur open={creationUtilisateur} onClose={() => setCreationUtilisateur(false)} onEnregistre={charger} />
+      <ModaleReinitialisation utilisateur={reinitUtilisateur} onClose={() => setReinitUtilisateur(null)} />
     </div>
   );
 }
@@ -270,6 +277,49 @@ function FormulaireUtilisateur({ open, onClose, onEnregistre }: { open: boolean;
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
           <Button type="submit">Créer</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function ModaleReinitialisation({ utilisateur, onClose }: { utilisateur: Utilisateur | null; onClose: () => void }) {
+  const [motDePasse, setMotDePasse] = useState("");
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (utilisateur) {
+      setMotDePasse("");
+      setErreur(null);
+    }
+  }, [utilisateur]);
+
+  async function soumettre(e: FormEvent) {
+    e.preventDefault();
+    setErreur(null);
+    if (!utilisateur) return;
+    try {
+      await api.patch(`/utilisateurs/${utilisateur.id}`, { mot_de_passe: motDePasse });
+      onClose();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  return (
+    <Modal open={utilisateur != null} title={`Réinitialiser le mot de passe — ${utilisateur?.email ?? ""}`} onClose={onClose}>
+      <form onSubmit={soumettre} className="space-y-3">
+        <Field label="Nouveau mot de passe (10 caractères minimum, lettres et chiffres)">
+          <Input type="password" value={motDePasse} onChange={(e) => setMotDePasse(e.target.value)} required minLength={10} />
+        </Field>
+        <p className="text-xs text-slate-500">
+          Communiquez ce mot de passe temporaire à l'utilisateur : il pourra le modifier via
+          « Mon mot de passe » dans le menu latéral.
+        </p>
+        {erreur && <p className="rounded bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
+          <Button type="submit">Réinitialiser</Button>
         </div>
       </form>
     </Modal>
