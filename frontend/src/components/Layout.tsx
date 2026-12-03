@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthContext";
-import { Button, Field, Input, Modal, Select } from "@/components/ui";
+import { Button, Field, Input, Modal } from "@/components/ui";
 import { useSis } from "@/hooks/useSis";
 import { api } from "@/lib/api";
 import type { SI } from "@/lib/types";
@@ -27,6 +27,9 @@ export default function Layout() {
   const navigate = useNavigate();
   const { sis, siActif, setSiActif } = useSis();
   const [modaleMotDePasse, setModaleMotDePasse] = useState(false);
+  const [rechercheSi, setRechercheSi] = useState("");
+  const recherche = rechercheSi.trim().toLowerCase();
+  const sisFiltres = recherche ? sis.filter((s: SI) => s.nom.toLowerCase().includes(recherche)) : sis;
 
   return (
     <div className="flex min-h-screen">
@@ -37,16 +40,43 @@ export default function Layout() {
         </div>
         <div className="border-b border-slate-700 px-4 py-3">
           <span className="mb-1 block text-2xs uppercase tracking-wide text-slate-400">SI actif</span>
-          <Select
-            className="border-slate-600 bg-slate-800 text-slate-100"
-            value={siActif ?? ""}
-            onChange={(e) => setSiActif(e.target.value ? Number(e.target.value) : null)}
-          >
-            <option value="">Tous les SI</option>
-            {sis.map((s: SI) => (
-              <option key={s.id} value={s.id}>{s.nom}</option>
+          <input
+            type="search"
+            value={rechercheSi}
+            onChange={(e) => setRechercheSi(e.target.value)}
+            placeholder="Rechercher un SI"
+            className="mb-2 w-full rounded-md border border-slate-600 bg-slate-800 px-2 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-primary focus:outline-none"
+          />
+          <div className="max-h-64 space-y-0.5 overflow-y-auto pr-1">
+            <button
+              type="button"
+              onClick={() => setSiActif(null)}
+              className={
+                `flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm ` +
+                (siActif == null ? "bg-slate-700 font-semibold text-white" : "text-slate-300 hover:bg-slate-800")
+              }
+            >
+              Tous les SI
+            </button>
+            {sisFiltres.map((s: SI) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSiActif(s.id)}
+                title={s.nom}
+                className={
+                  `flex w-full items-start gap-2 rounded px-2 py-1.5 text-left text-sm break-words ` +
+                  (siActif === s.id ? "bg-slate-700 font-semibold text-white" : "text-slate-300 hover:bg-slate-800")
+                }
+              >
+                <span className={`mt-0.5 shrink-0 text-2xs ${siActif === s.id ? "text-white" : "text-transparent"}`}>✔</span>
+                <span className="leading-snug">{s.nom}</span>
+              </button>
             ))}
-          </Select>
+            {sisFiltres.length === 0 && (
+              <div className="px-2 py-1 text-2xs text-slate-500">Aucun SI trouvé</div>
+            )}
+          </div>
         </div>
         <nav className="flex-1 overflow-y-auto py-2">
           {LIENS.map((l) => (

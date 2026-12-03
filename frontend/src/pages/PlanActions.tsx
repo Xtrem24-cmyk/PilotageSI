@@ -142,7 +142,7 @@ function FormulaireAction({ open, action, onClose, onEnregistre }: {
   onClose: () => void;
   onEnregistre: () => void;
 }) {
-  const { sis } = useSis();
+  const { sis, siActif } = useSis();
   const [erreur, setErreur] = useState<string | null>(null);
   const [form, setForm] = useState({ libelle: "", description: "", origine: "manuel", priorite: "moyenne", date_cible: "", etat: "a_faire", avancement: 0, si_ids: [] as number[] });
 
@@ -159,7 +159,7 @@ function FormulaireAction({ open, action, onClose, onEnregistre }: {
         si_ids: action.si_ids,
       });
     } else {
-      setForm({ libelle: "", description: "", origine: "manuel", priorite: "moyenne", date_cible: "", etat: "a_faire", avancement: 0, si_ids: [] });
+      setForm({ libelle: "", description: "", origine: "manuel", priorite: "moyenne", date_cible: "", etat: "a_faire", avancement: 0, si_ids: siActif ? [siActif] : [] });
     }
     setErreur(null);
   }, [action, open]);

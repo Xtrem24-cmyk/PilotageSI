@@ -158,13 +158,13 @@ function Matrice({ heatmap }: { heatmap: Heatmap }) {
 }
 
 function FormulaireRisque({ open, onClose, onEnregistre }: { open: boolean; onClose: () => void; onEnregistre: () => void }) {
-  const { sis } = useSis();
+  const { sis, siActif } = useSis();
   const [erreur, setErreur] = useState<string | null>(null);
   const [form, setForm] = useState({ nom: "", categorie: CATEGORIES[0], description: "", proprietaire: "", impact: 3, vraisemblance: 3, si_ids: [] as number[] });
 
   useEffect(() => {
     if (open) {
-      setForm({ nom: "", categorie: CATEGORIES[0], description: "", proprietaire: "", impact: 3, vraisemblance: 3, si_ids: [] });
+      setForm({ nom: "", categorie: CATEGORIES[0], description: "", proprietaire: "", impact: 3, vraisemblance: 3, si_ids: siActif ? [siActif] : [] });
       setErreur(null);
     }
   }, [open]);
