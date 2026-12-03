@@ -70,6 +70,7 @@ async def dashboard_global(db: DbDep, user: UserDep):
             "en_retard": len(actions_en_retard),
             "critiques": sum(1 for a in actions_ouvertes if a.priorite == "critique"),
             "par_origine": {o: sum(1 for a in actions_ouvertes if a.origine == o) for o in {a.origine for a in actions_ouvertes}},
+            "par_etat": {e: sum(1 for a in actions_ouvertes if a.etat == e) for e in {a.etat for a in actions_ouvertes}},
         },
         "risques": {
             "total": len(risque_ids),

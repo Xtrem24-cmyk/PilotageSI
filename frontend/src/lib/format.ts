@@ -92,3 +92,13 @@ export function couleurStatutEval(statut: string): string {
   };
   return map[statut] ?? "bg-slate-100 text-slate-600";
 }
+
+/** Taux de conformité pour le SI actif, ou moyenne sur tous les SI. */
+export function tauxPourSi(liste: { si_id: number; taux: number }[], siActif: number | null): number | null {
+  if (liste.length === 0) return null;
+  if (siActif != null) {
+    const ligne = liste.find((l) => l.si_id === siActif);
+    return ligne ? ligne.taux : null;
+  }
+  return Math.round(liste.reduce((s, l) => s + (l.taux ?? 0), 0) / liste.length);
+}
