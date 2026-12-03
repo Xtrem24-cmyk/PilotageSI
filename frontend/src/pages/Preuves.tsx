@@ -57,7 +57,7 @@ export default function Preuves() {
 }
 
 function FormulairePreuve({ open, onClose, onEnregistre }: { open: boolean; onClose: () => void; onEnregistre: () => void }) {
-  const { sis } = useSis();
+  const { sis, siActif } = useSis();
   const [erreur, setErreur] = useState<string | null>(null);
   const [fichier, setFichier] = useState<File | null>(null);
   const [form, setForm] = useState({ nom: "", description: "", objet_type: "", objet_id: "", si_ids: [] as number[] });
@@ -65,7 +65,7 @@ function FormulairePreuve({ open, onClose, onEnregistre }: { open: boolean; onCl
   useEffect(() => {
     if (open) {
       setFichier(null);
-      setForm({ nom: "", description: "", objet_type: "", objet_id: "", si_ids: [] });
+      setForm({ nom: "", description: "", objet_type: "", objet_id: "", si_ids: siActif ? [siActif] : [] });
       setErreur(null);
     }
   }, [open]);

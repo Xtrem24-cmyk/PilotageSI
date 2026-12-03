@@ -83,16 +83,16 @@ export default function Projets() {
 }
 
 function FormulaireProjet({ open, onClose, onEnregistre }: { open: boolean; onClose: () => void; onEnregistre: () => void }) {
-  const { sis } = useSis();
+  const { sis, siActif } = useSis();
   const [erreur, setErreur] = useState<string | null>(null);
   const [form, setForm] = useState({
     nom: "", description: "", date_debut: "", date_fin: "", budget_prevu: 0,
-    priorite: "moyenne", statut: "en_cours", avancement: 0, si_ids: [] as number[],
+    priorite: "moyenne", statut: "en_cours", avancement: 0, si_ids: siActif ? [siActif] : [] as number[],
   });
 
   useEffect(() => {
     if (open) {
-      setForm({ nom: "", description: "", date_debut: "", date_fin: "", budget_prevu: 0, priorite: "moyenne", statut: "en_cours", avancement: 0, si_ids: [] });
+      setForm({ nom: "", description: "", date_debut: "", date_fin: "", budget_prevu: 0, priorite: "moyenne", statut: "en_cours", avancement: 0, si_ids: siActif ? [siActif] : [] });
       setErreur(null);
     }
   }, [open]);

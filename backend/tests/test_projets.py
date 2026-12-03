@@ -92,3 +92,21 @@ def test_budget_lignes(client, auth_headers):
     lignes = r.json()
     assert len(lignes) == 1
     assert lignes[0]["montant_prevu"] == 5000
+
+
+def test_filtre_si_actif_documentation(client, auth_headers):
+    """Un projet non rattaché à un SI n'apparaît pas dans la liste filtrée par SI (comportement voulu)."""
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet mutualise", "si_ids": []})
+    assert r.status_code in (200, 201)
+
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet Vihiers", "si_ids": [1]})
+    assert r.status_code in (200, 201)
+
+    # Sans filtre : les deux projets
+    noms = {p["nom"] for p in client.get("/api/v1/projets", headers=auth_headers).json()}
+    assert {"Projet mutualise", "Projet Vihiers"} <= noms
+
+    # Avec filtre SI 1 : uniquement le projet rattaché au SI 1
+    noms = {p["nom"] for p in client.get("/api/v1/projets?si_id=1", headers=auth_headers).json()}
+    assert "Projet Vihiers" in noms
+    assert "Projet mutualise" not in noms
