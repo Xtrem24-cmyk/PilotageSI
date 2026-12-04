@@ -125,14 +125,28 @@ async def restaurer(nom_fichier: str, db: DbDep, user: UserDep):
 # ---------------------------------------------------------------- journal & paramètres
 
 @router.get("/journal", dependencies=[Depends(require_roles("dsi", "rssi", "admin"))])
-async def journal(db: DbDep, user: UserDep, limite: int = 200):
-    result = await db.execute(select(JournalAudit).order_by(JournalAudit.id.desc()).limit(limite))
+async def journal(db: DbDep, user: UserDep, limite: int = 500, action: str | None = None, objet_type: str | None = None):
+    from app.models.si import Utilisateur
+
+    query = select(JournalAudit).order_by(JournalAudit.id.desc()).limit(limite)
+    if action:
+        query = query.where(JournalAudit.action == action.upper())
+    if objet_type:
+        query = query.where(JournalAudit.objet_type == objet_type)
+    entrees = (await db.scalars(query)).all()
+    # Noms des auteurs en une seule requête
+    auteur_ids = {j.utilisateur_id for j in entrees if j.utilisateur_id}
+    noms: dict[int, str] = {}
+    if auteur_ids:
+        auteurs = (await db.scalars(select(Utilisateur).where(Utilisateur.id.in_(auteur_ids)))).all()
+        noms = {a.id: f"{a.prenom or ''} {a.nom}".strip() or a.email for a in auteurs}
     return [
         {
             "id": j.id, "action": j.action, "objet_type": j.objet_type, "objet_id": j.objet_id,
             "details": j.details, "ip": j.ip, "horodatage": j.horodatage,
+            "utilisateur_id": j.utilisateur_id, "utilisateur_nom": noms.get(j.utilisateur_id or 0),
         }
-        for j in result.scalars()
+        for j in entrees
     ]
 
 

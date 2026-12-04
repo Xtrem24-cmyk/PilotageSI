@@ -23,11 +23,17 @@ async def _with_si(db, data, objet_type: str, objet_id: int):
 
 
 @router.get("/applications", response_model=list[ApplicationRead])
-async def liste_applications(db: DbDep, user: UserDep):
+async def liste_applications(db: DbDep, user: UserDep, si_id: int | None = None):
     query = select(Application).order_by(Application.nom)
     perimetre = await get_user_si_ids(db, user)
     query = filtre_si(query, "application", perimetre, Application.id)
-    return [await _with_si(db, ApplicationRead.model_validate(a, from_attributes=True), "application", a.id) for a in (await db.scalars(query)).all()]
+    elements = (await db.scalars(query)).all()
+    if si_id:
+        ids = set((await db.scalars(
+            select(RattachementSI.objet_id).where(RattachementSI.objet_type == "application", RattachementSI.si_id == si_id)
+        )).all())
+        elements = [a for a in elements if a.id in ids]
+    return [await _with_si(db, ApplicationRead.model_validate(a, from_attributes=True), "application", a.id) for a in elements]
 
 
 @router.post("/applications", response_model=ApplicationRead, status_code=201)
@@ -65,13 +71,19 @@ async def supprimer_application(application_id: int, db: DbDep, user: UserDep):
 
 
 @router.get("/equipements", response_model=list[EquipementRead])
-async def liste_equipements(db: DbDep, user: UserDep, type_equipement: str | None = None):
+async def liste_equipements(db: DbDep, user: UserDep, type_equipement: str | None = None, si_id: int | None = None):
     query = select(Equipement).order_by(Equipement.nom)
     perimetre = await get_user_si_ids(db, user)
     query = filtre_si(query, "equipement", perimetre, Equipement.id)
     if type_equipement:
         query = query.where(Equipement.type == type_equipement)
-    return [await _with_si(db, EquipementRead.model_validate(e, from_attributes=True), "equipement", e.id) for e in (await db.scalars(query)).all()]
+    elements = (await db.scalars(query)).all()
+    if si_id:
+        ids = set((await db.scalars(
+            select(RattachementSI.objet_id).where(RattachementSI.objet_type == "equipement", RattachementSI.si_id == si_id)
+        )).all())
+        elements = [e for e in elements if e.id in ids]
+    return [await _with_si(db, EquipementRead.model_validate(e, from_attributes=True), "equipement", e.id) for e in elements]
 
 
 @router.post("/equipements", response_model=EquipementRead, status_code=201)
@@ -109,11 +121,17 @@ async def supprimer_equipement(equipement_id: int, db: DbDep, user: UserDep):
 
 
 @router.get("/flux", response_model=list[FluxRead])
-async def liste_flux(db: DbDep, user: UserDep):
+async def liste_flux(db: DbDep, user: UserDep, si_id: int | None = None):
     query = select(Flux).order_by(Flux.id)
     perimetre = await get_user_si_ids(db, user)
     query = filtre_si(query, "flux", perimetre, Flux.id)
-    return [await _with_si(db, FluxRead.model_validate(f, from_attributes=True), "flux", f.id) for f in (await db.scalars(query)).all()]
+    elements = (await db.scalars(query)).all()
+    if si_id:
+        ids = set((await db.scalars(
+            select(RattachementSI.objet_id).where(RattachementSI.objet_type == "flux", RattachementSI.si_id == si_id)
+        )).all())
+        elements = [f for f in elements if f.id in ids]
+    return [await _with_si(db, FluxRead.model_validate(f, from_attributes=True), "flux", f.id) for f in elements]
 
 
 @router.post("/flux", response_model=FluxRead, status_code=201)
