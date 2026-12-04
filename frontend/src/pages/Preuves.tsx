@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import type { Preuve } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
@@ -173,7 +174,12 @@ function DetailPreuve({ preuve, onClose }: { preuve: Preuve | null; onClose: () 
       {preuve && (
         <>
           <p className="mb-2 text-sm text-slate-600">{preuve.description ?? "Pas de description."}</p>
-          <p className="mb-4 text-2xs text-slate-400">Fichier : {preuve.nom_fichier ?? "aucun"} · {octets(preuve.taille_octets)}</p>
+          <p className="mb-4 text-2xs text-slate-400">
+            Fichier : {preuve.nom_fichier ?? "aucun"} · {octets(preuve.taille_octets)}
+            {preuve.document_id && (
+              <Link to="/ged" className="ml-2 text-primary hover:underline">Voir dans la GED</Link>
+            )}
+          </p>
           <h4 className="mb-2 font-semibold">Objets rattachés</h4>
           <div className="mb-3 flex flex-wrap gap-2">
             {liens.length === 0 && <span className="text-sm text-slate-400">Aucun rattachement.</span>}

@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.deps import DbDep, UserDep, get_user_si_ids, require_roles
+from app.models.ged import CategorieGed, Document, DocumentVersion
 from app.models.preuve import Preuve, PreuveLien, TYPES_OBJET_PREUVE
 from app.schemas.preuve import LienIn, PreuveCreate, PreuveRead, PreuveUpdate
 from app.services.si_service import filtre_si, get_si_ids, log_audit, set_si_ids
@@ -19,7 +20,62 @@ router = APIRouter(prefix="/preuves", tags=["preuves"], dependencies=[Depends(re
 async def _preuve_read(db, preuve: Preuve) -> PreuveRead:
     data = PreuveRead.model_validate(preuve, from_attributes=True)
     data.si_ids = await get_si_ids(db, "preuve", preuve.id)
+    if preuve.document_id:
+        document = await db.get(Document, preuve.document_id)
+        if document:
+            data.document_titre = document.titre
     return data
+
+
+async def _vers_ged(db, preuve: Preuve, nom_original: str, contenu: bytes, user_id: int, description: str | None) -> None:
+    """Intègre le fichier de la preuve dans la GED (catégorie PREUVES, chiffré, versionné, indexé)."""
+    import hashlib
+    import uuid
+    from pathlib import Path
+
+    from sqlalchemy import text as sql_text
+
+    from app.core.config import settings
+    from app.services.chiffrement import chiffrer
+
+    extension = Path(nom_original).suffix.lower().lstrip(".")
+    if extension not in settings.allowed_extension_list:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Extension non autorisée : .{extension}")
+    if len(contenu) > settings.max_upload_mb * 1024 * 1024:
+        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, f"Fichier trop volumineux (max {settings.max_upload_mb} Mo)")
+
+    categorie = (await db.scalars(select(CategorieGed).where(CategorieGed.code == "PREUVES"))).first()
+    document = Document(
+        titre=preuve.nom,
+        description=description or preuve.description,
+        categorie_id=categorie.id if categorie else None,
+        statut="brouillon",
+        version_courante=1,
+        createur_id=user_id,
+    )
+    db.add(document)
+    await db.flush()
+
+    nom_fichier = f"{uuid.uuid4().hex}.{extension}"
+    dossier = settings.storage_dir / "documents"
+    dossier.mkdir(parents=True, exist_ok=True)
+    (dossier / nom_fichier).write_bytes(chiffrer(contenu))
+    version = DocumentVersion(
+        document_id=document.id, numero=1, nom_fichier=nom_fichier, nom_original=nom_original,
+        taille_octets=len(contenu), sha256=hashlib.sha256(contenu).hexdigest(),
+        mime_type=None, auteur_id=user_id, commentaire="Ajouté depuis une preuve",
+    )
+    db.add(version)
+    await db.flush()
+    await db.execute(sql_text("DELETE FROM document_fts WHERE rowid = :rid"), {"rid": document.id})
+    await db.execute(
+        sql_text(
+            "INSERT INTO document_fts(rowid, titre, description, nom_original, contenu_extrait) "
+            "VALUES (:rid, :titre, :description, :nom_original, '')"
+        ),
+        {"rid": document.id, "titre": document.titre, "description": document.description or "", "nom_original": nom_original},
+    )
+    preuve.document_id = document.id
 
 
 @router.get("", response_model=list[PreuveRead])
@@ -77,6 +133,9 @@ async def creer_preuve(
     )
     db.add(preuve)
     await db.flush()
+    if fichier:
+        # Intégration automatique à la GED (document catégorie PREUVES, chiffré, versionné)
+        await _vers_ged(db, preuve, fichier.filename or "document", contenu, user.id, None)
     if objet_type and objet_id:
         db.add(PreuveLien(preuve_id=preuve.id, objet_type=objet_type, objet_id=objet_id))
     await log_audit(db, user.id, "CREATE", "preuve", preuve.id, {"nom": nom}, None)
@@ -96,8 +155,15 @@ async def modifier_preuve(preuve_id: int, payload: PreuveUpdate, db: DbDep, user
     preuve = await db.get(Preuve, preuve_id)
     if not preuve:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Preuve introuvable")
-    for champ, valeur in payload.model_dump(exclude_unset=True).items():
+    donnees = payload.model_dump(exclude_unset=True)
+    si_ids = donnees.pop("si_ids", None)
+    for champ, valeur in donnees.items():
         setattr(preuve, champ, valeur)
+    if si_ids is not None:
+        await set_si_ids(db, "preuve", preuve.id, si_ids)
+        if preuve.document_id:
+            # Le document GED associé hérite du même périmètre SI
+            await set_si_ids(db, "document", preuve.document_id, si_ids)
     await log_audit(db, user.id, "UPDATE", "preuve", preuve.id, None, None)
     return await _preuve_read(db, preuve)
 

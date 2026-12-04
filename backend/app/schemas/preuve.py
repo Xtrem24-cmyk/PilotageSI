@@ -20,6 +20,7 @@ class PreuveUpdate(BaseModel):
     description: str | None = None
     date_obtention: str | None = None
     version: str | None = None
+    si_ids: list[int] | None = None
 
 
 class PreuveRead(ORMModel):
@@ -30,7 +31,9 @@ class PreuveRead(ORMModel):
     version: str | None
     nom_fichier: str | None
     sha256: str | None
+    document_id: int | None = None
     si_ids: list[int] = []
+    document_titre: str | None = None
 
 
 class LienIn(BaseModel):

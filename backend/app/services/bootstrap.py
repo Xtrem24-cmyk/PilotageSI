@@ -75,6 +75,7 @@ MIGRATIONS_COLONNES = (
     # (table, colonne, définition SQL) — ajoutées si absentes (bases existantes)
     ("document", "projet_id", "INTEGER REFERENCES projet(id)"),
     ("tache", "affecte_a_id", "INTEGER REFERENCES utilisateur(id)"),
+    ("preuve", "document_id", "INTEGER REFERENCES document(id)"),
 )
 
 

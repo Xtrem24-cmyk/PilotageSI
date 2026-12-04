@@ -185,6 +185,8 @@ export interface Preuve {
   description: string | null;
   nom_fichier: string | null;
   taille_octets: number | null;
+  document_id: number | null;
+  document_titre: string | null;
   si_ids: number[];
 }
 
@@ -201,20 +203,27 @@ export interface Application {
 export interface Equipement {
   id: number;
   nom: string;
-  type_equipement: string;
-  site: string | null;
+  type: string;
   adresse_ip: string | null;
+  localisation: string | null;
+  systeme: string | null;
+  statut: string;
+  notes: string | null;
   si_ids: number[];
 }
 
 export interface Flux {
   id: number;
+  nom: string | null;
   source_type: string;
   source_id: number;
   destination_type: string;
-  destination_id: number;
+  destination_id: number | null;
+  destination_externe: string | null;
   protocole: string | null;
   port: string | null;
+  chiffre: boolean;
+  description: string | null;
   si_ids: number[];
 }
 
