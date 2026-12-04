@@ -12,8 +12,10 @@ interface Journal {
   objet_type: string | null;
   objet_id: number | null;
   details: string | null;
-  cree_le: string | null;
+  ip: string | null;
+  horodatage: string | null;
   utilisateur_id: number | null;
+  utilisateur_nom: string | null;
 }
 interface Sauvegarde {
   nom_fichier: string;
@@ -33,6 +35,8 @@ export default function Admin() {
   const [creationSi, setCreationSi] = useState(false);
   const [creationUtilisateur, setCreationUtilisateur] = useState(false);
   const [reinitUtilisateur, setReinitUtilisateur] = useState<Utilisateur | null>(null);
+  const [editionSi, setEditionSi] = useState<SI | null>(null);
+  const [editionUtilisateur, setEditionUtilisateur] = useState<Utilisateur | null>(null);
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -68,6 +72,29 @@ export default function Admin() {
     }
   }
 
+  async function supprimerSi(s: SI) {
+    if (!window.confirm(`Supprimer le SI « ${s.nom} » ? Les données rattachées resteront accessibles mais sans rattachement.`)) return;
+    setErreur(null);
+    try {
+      await api.del(`/si/${s.id}`);
+      if (siActif === s.id) setSiActif(null);
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
+  async function supprimerUtilisateur(u: Utilisateur) {
+    if (!window.confirm(`Supprimer l'utilisateur « ${u.email} » ?`)) return;
+    setErreur(null);
+    try {
+      await api.del(`/utilisateurs/${u.id}`);
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
   return (
     <div>
       <PageHeader
@@ -95,6 +122,12 @@ export default function Admin() {
               ) },
               { key: "type", header: "Type", render: (s: SI) => <Badge>{s.type}</Badge> },
               { key: "actif", header: "Actif", render: (s: SI) => (s.actif ? "Oui" : "Non") },
+              { key: "actions", header: "", render: (s: SI) => (
+                <div className="text-right">
+                  <Button size="sm" variant="ghost" title="Modifier" onClick={() => setEditionSi(s)}>✎</Button>
+                  <Button size="sm" variant="ghost" title="Supprimer" onClick={() => supprimerSi(s)}>✕</Button>
+                </div>
+              ) },
             ]}
             rows={sis}
             keyOf={(s) => s.id}
@@ -119,6 +152,12 @@ export default function Admin() {
                 <Button size="sm" variant="secondary" onClick={() => setReinitUtilisateur(u)}>
                   Réinitialiser
                 </Button>
+              ) },
+              { key: "actions", header: "", render: (u: Utilisateur) => (
+                <div className="text-right">
+                  <Button size="sm" variant="ghost" title="Modifier" onClick={() => setEditionUtilisateur(u)}>✎</Button>
+                  <Button size="sm" variant="ghost" title="Supprimer" onClick={() => supprimerUtilisateur(u)}>✕</Button>
+                </div>
               ) },
             ]}
             rows={utilisateurs}
@@ -154,11 +193,12 @@ export default function Admin() {
         <Card title={`Journal d'audit — ${journal.length} dernières entrées`}>
           <DataTable
             columns={[
-              { key: "date", header: "Date", render: (j: Journal) => <span className="text-2xs">{j.cree_le ?? "—"}</span> },
+              { key: "date", header: "Date", render: (j: Journal) => <span className="text-2xs whitespace-nowrap">{j.horodatage ?? "—"}</span> },
               { key: "action", header: "Action", render: (j: Journal) => <Badge>{j.action}</Badge> },
               { key: "objet", header: "Objet", render: (j: Journal) => j.objet_type ? `${j.objet_type} #${j.objet_id ?? ""}` : "—" },
               { key: "details", header: "Détails", render: (j: Journal) => <span className="text-2xs">{j.details ?? "—"}</span> },
-              { key: "user", header: "Utilisateur", render: (j: Journal) => j.utilisateur_id ?? "—" },
+              { key: "user", header: "Utilisateur", render: (j: Journal) => j.utilisateur_nom ?? j.utilisateur_id ?? "—" },
+              { key: "ip", header: "IP", render: (j: Journal) => <span className="text-2xs text-slate-400">{j.ip ?? ""}</span> },
             ]}
             rows={journal}
             keyOf={(j) => j.id}
@@ -167,28 +207,43 @@ export default function Admin() {
       )}
 
       <FormulaireSI open={creationSi} onClose={() => setCreationSi(false)} onEnregistre={charger} />
+      <FormulaireSI
+        open={editionSi != null}
+        initial={editionSi}
+        onClose={() => setEditionSi(null)}
+        onEnregistre={charger}
+      />
       <FormulaireUtilisateur open={creationUtilisateur} onClose={() => setCreationUtilisateur(false)} onEnregistre={charger} />
+      <FormulaireUtilisateur
+        open={editionUtilisateur != null}
+        initial={editionUtilisateur}
+        onClose={() => setEditionUtilisateur(null)}
+        onEnregistre={charger}
+      />
       <ModaleReinitialisation utilisateur={reinitUtilisateur} onClose={() => setReinitUtilisateur(null)} />
     </div>
   );
 }
 
-function FormulaireSI({ open, onClose, onEnregistre }: { open: boolean; onClose: () => void; onEnregistre: () => void }) {
+function FormulaireSI({ open, initial, onClose, onEnregistre }: { open: boolean; initial?: SI | null; onClose: () => void; onEnregistre: () => void }) {
   const [erreur, setErreur] = useState<string | null>(null);
   const [form, setForm] = useState({ code: "", nom: "", type: "ehpad", description: "" });
 
   useEffect(() => {
     if (open) {
-      setForm({ code: "", nom: "", type: "ehpad", description: "" });
+      setForm(initial
+        ? { code: initial.code, nom: initial.nom, type: initial.type, description: initial.description ?? "" }
+        : { code: "", nom: "", type: "ehpad", description: "" });
       setErreur(null);
     }
-  }, [open]);
+  }, [open, initial]);
 
   async function soumettre(e: FormEvent) {
     e.preventDefault();
     setErreur(null);
     try {
-      await api.post("/si", { ...form, description: form.description || null });
+      if (initial) await api.patch(`/si/${initial.id}`, { ...form, description: form.description || null });
+      else await api.post("/si", { ...form, description: form.description || null });
       onEnregistre();
       onClose();
     } catch (err) {
@@ -197,7 +252,7 @@ function FormulaireSI({ open, onClose, onEnregistre }: { open: boolean; onClose:
   }
 
   return (
-    <Modal open={open} title="Nouveau système d'information" onClose={onClose}>
+    <Modal open={open} title={initial ? `Modifier le SI — ${initial.nom}` : "Nouveau système d'information"} onClose={onClose}>
       <ErrorBanner message={erreur} />
       <form onSubmit={soumettre} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
@@ -212,30 +267,44 @@ function FormulaireSI({ open, onClose, onEnregistre }: { open: boolean; onClose:
         <Field label="Description"><Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
-          <Button type="submit">Créer</Button>
+          <Button type="submit">{initial ? "Enregistrer" : "Créer"}</Button>
         </div>
       </form>
     </Modal>
   );
 }
 
-function FormulaireUtilisateur({ open, onClose, onEnregistre }: { open: boolean; onClose: () => void; onEnregistre: () => void }) {
+function FormulaireUtilisateur({ open, initial, onClose, onEnregistre }: { open: boolean; initial?: Utilisateur | null; onClose: () => void; onEnregistre: () => void }) {
   const { sis } = useSis();
   const [erreur, setErreur] = useState<string | null>(null);
   const [form, setForm] = useState({ email: "", nom: "", prenom: "", mot_de_passe: "", role: "utilisateur", si_ids: [] as number[] });
 
   useEffect(() => {
     if (open) {
-      setForm({ email: "", nom: "", prenom: "", mot_de_passe: "", role: "utilisateur", si_ids: [] });
+      setForm(initial
+        ? { email: initial.email, nom: initial.nom, prenom: initial.prenom ?? "", mot_de_passe: "", role: initial.role, si_ids: initial.si_ids }
+        : { email: "", nom: "", prenom: "", mot_de_passe: "", role: "utilisateur", si_ids: [] });
       setErreur(null);
     }
-  }, [open]);
+  }, [open, initial]);
 
   async function soumettre(e: FormEvent) {
     e.preventDefault();
     setErreur(null);
     try {
-      await api.post("/utilisateurs", { ...form, prenom: form.prenom || null });
+      if (initial) {
+        const payload: Record<string, unknown> = {
+          email: form.email,
+          nom: form.nom,
+          prenom: form.prenom || null,
+          role: form.role,
+          si_ids: form.si_ids,
+        };
+        if (form.mot_de_passe) payload.mot_de_passe = form.mot_de_passe;
+        await api.patch(`/utilisateurs/${initial.id}`, payload);
+      } else {
+        await api.post("/utilisateurs", { ...form, prenom: form.prenom || null });
+      }
       onEnregistre();
       onClose();
     } catch (err) {
@@ -244,7 +313,7 @@ function FormulaireUtilisateur({ open, onClose, onEnregistre }: { open: boolean;
   }
 
   return (
-    <Modal open={open} title="Nouvel utilisateur" onClose={onClose}>
+    <Modal open={open} title={initial ? `Modifier l'utilisateur — ${initial.email}` : "Nouvel utilisateur"} onClose={onClose}>
       <ErrorBanner message={erreur} />
       <form onSubmit={soumettre} className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
@@ -257,8 +326,8 @@ function FormulaireUtilisateur({ open, onClose, onEnregistre }: { open: boolean;
           <Field label="Nom"><Input value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} required /></Field>
           <Field label="Prénom"><Input value={form.prenom} onChange={(e) => setForm({ ...form, prenom: e.target.value })} /></Field>
         </div>
-        <Field label="Mot de passe (10 caractères minimum)">
-          <Input type="password" value={form.mot_de_passe} onChange={(e) => setForm({ ...form, mot_de_passe: e.target.value })} required minLength={10} />
+        <Field label={initial ? "Nouveau mot de passe (optionnel — 10 caractères minimum)" : "Mot de passe (10 caractères minimum)"}>
+          <Input type="password" value={form.mot_de_passe} onChange={(e) => setForm({ ...form, mot_de_passe: e.target.value })} required={!initial} minLength={initial ? undefined : 10} />
         </Field>
         <Field label="SI autorisés (aucun = tous)">
           <div className="flex flex-wrap gap-3 rounded-md border border-border p-2">
@@ -276,7 +345,7 @@ function FormulaireUtilisateur({ open, onClose, onEnregistre }: { open: boolean;
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
-          <Button type="submit">Créer</Button>
+          <Button type="submit">{initial ? "Enregistrer" : "Créer"}</Button>
         </div>
       </form>
     </Modal>
