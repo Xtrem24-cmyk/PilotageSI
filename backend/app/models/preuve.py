@@ -27,6 +27,8 @@ class Preuve(Base):
     version: Mapped[str | None] = mapped_column(String(30))
     nom_fichier: Mapped[str | None] = mapped_column(String(300))
     sha256: Mapped[str | None] = mapped_column(String(64))
+    # Document GED correspondant (intégration automatique à la GED quand un fichier est joint)
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("document.id"), nullable=True)
     cree_par_id: Mapped[int | None] = mapped_column(ForeignKey("utilisateur.id"), nullable=True)
     cree_le: Mapped[str] = mapped_column(String(19), server_default=func.now())
 

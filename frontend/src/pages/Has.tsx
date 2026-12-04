@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Badge, Card, ErrorBanner, PageHeader, Select, Spinner } from "@/components/ui";
+import Rattachements from "@/components/Rattachements";
 import { STATUTS_EVAL_HAS, couleurStatutEval, libelle } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
 
@@ -147,27 +148,35 @@ export default function Has() {
                           </Select>
                         </div>
                       </div>
+                      {siActif != null && (
+                        <Rattachements objetType="critere_has" objetId={cr.id} origine="has" siId={siActif} />
+                      )}
                       {cr.sous_criteres.length > 0 && (
                         <div className="mt-2 space-y-1.5 border-l-2 border-slate-100 pl-3">
                           {cr.sous_criteres.map((sc) => {
                             const evSc = evalParCritere.get(sc.id);
                             return (
-                              <div key={sc.id} className="flex flex-wrap items-center justify-between gap-2">
-                                <div className="text-xs text-slate-600">
-                                  <span className="mr-1.5 font-mono text-2xs text-slate-400">{sc.reference}</span>
-                                  {sc.libelle}
+                              <div key={sc.id}>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="text-xs text-slate-600">
+                                    <span className="mr-1.5 font-mono text-2xs text-slate-400">{sc.reference}</span>
+                                    {sc.libelle}
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    {evSc && <Badge className={couleurStatutEval(evSc.statut)}>{libelle(evSc.statut)}</Badge>}
+                                    <Select
+                                      className="w-48 text-2xs"
+                                      value={evSc?.statut ?? ""}
+                                      onChange={(e) => evaluer(null, sc.id, e.target.value)}
+                                    >
+                                      <option value="">— Évaluer —</option>
+                                      {STATUTS_EVAL_HAS.map((s) => <option key={s} value={s}>{libelle(s)}</option>)}
+                                    </Select>
+                                  </div>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                  {evSc && <Badge className={couleurStatutEval(evSc.statut)}>{libelle(evSc.statut)}</Badge>}
-                                  <Select
-                                    className="w-48 text-2xs"
-                                    value={evSc?.statut ?? ""}
-                                    onChange={(e) => evaluer(null, sc.id, e.target.value)}
-                                  >
-                                    <option value="">— Évaluer —</option>
-                                    {STATUTS_EVAL_HAS.map((s) => <option key={s} value={s}>{libelle(s)}</option>)}
-                                  </Select>
-                                </div>
+                                {siActif != null && (
+                                  <Rattachements objetType="sous_critere_has" objetId={sc.id} origine="has" siId={siActif} />
+                                )}
                               </div>
                             );
                           })}

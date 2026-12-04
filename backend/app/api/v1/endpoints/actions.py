@@ -28,6 +28,7 @@ async def liste_actions(
     user: UserDep,
     etat: str | None = None,
     origine: str | None = None,
+    objet_origine_id: int | None = None,
     priorite: str | None = None,
     responsable_id: int | None = None,
     si_id: int | None = None,
@@ -43,6 +44,8 @@ async def liste_actions(
         query = query.where(Action.etat == etat)
     if origine:
         query = query.where(Action.origine == origine)
+    if objet_origine_id:
+        query = query.where(Action.objet_origine_id == objet_origine_id)
     if priorite:
         query = query.where(Action.priorite == priorite)
     if responsable_id:

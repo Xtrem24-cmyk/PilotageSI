@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import type { Evaluation, Exigence, Referentiel } from "@/lib/types";
 import { Badge, Button, Card, ErrorBanner, PageHeader, Select, Spinner } from "@/components/ui";
+import Rattachements from "@/components/Rattachements";
 import { STATUTS_EVAL_NIS2, couleurStatutEval, libelle } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
 
@@ -163,6 +164,14 @@ export default function Conformite() {
                         </Select>
                         {gapLigne?.ecart && <span className="text-2xs text-red-600">{gapLigne.ecart}</span>}
                       </div>
+                      {siActif != null && refChoisi != null && refs && (
+                        <Rattachements
+                          objetType="exigence"
+                          objetId={ex.id}
+                          origine={(refs.find((r) => r.id === refChoisi)?.code ?? "nis2").toLowerCase()}
+                          siId={siActif}
+                        />
+                      )}
                     </div>
                   );
                 })}

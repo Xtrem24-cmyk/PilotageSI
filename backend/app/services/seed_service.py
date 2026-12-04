@@ -19,7 +19,7 @@ from app.models.conformite import (
     ReferentielConformite,
 )
 from app.models.ged import CategorieGed, Document
-from app.models.has import ChapitreHas, CritereHas, ReferentielHas
+from app.models.has import ChapitreHas, CritereHas, ReferentielHas, SousCritereHas
 from app.models.ops import JournalAudit
 from app.models.preuve import Preuve
 from app.models.projet import Projet
@@ -133,12 +133,88 @@ HDS_EXIGENCES = [
     ("HDS-6", "Assistance aux utilisateurs"),
 ]
 
-HAS_REF = [
-    ("3", "Secours et continuité d'activité"),
-    ("3.1", "Sécurisation du système d'information"),
-    ("3.2", "Maîtrise du risque interne"),
-    ("4", "Améliorer continuellement la qualité"),
-    ("5", "Être un établissement qui apprend"),
+# Référentiel HAS de certification (structure i-Path) : chapitre -> critères -> sous-critères.
+# Les références des chapitres existants (3, 3.1, 3.2, 4, 5) sont conservées pour
+# l'enrichissement idempotent des bases déjà créées.
+HAS_CHAPITRES: list[tuple[str, str, list[tuple[str, str, list[str]]]]] = [
+    ("3", "Secours et continuité d'activité", []),
+    ("3.1", "Sécurisation du système d'information", [
+        ("3.1.a", "Le personnel est formé à l'usage sécurisé du SI", [
+            "Formation à l'hygiène informatique dispensée à l'arrivée puis régulièrement",
+            "Charte informatique signée par tous les professionnels",
+        ]),
+        ("3.1.b", "Les incidents et alertes SI sont gérés de manière coordonnée", [
+            "Un registre des incidents SI est tenu et analysé",
+            "Les incidents majeurs sont remontés à la direction",
+        ]),
+        ("3.1.c", "Un plan de secours informatique est documenté et testé", [
+            "Le plan de secours informatique est documenté et accessible",
+            "Des tests de restauration de sauvegardes sont réalisés",
+        ]),
+        ("3.1.d", "Les données de santé sont hébergées de manière conforme", [
+            "Les hébergements de données de santé sont conformes HDS ou sur site maîtrisé",
+            "Les accès distants sont sécurisés (VPN, authentification renforcée)",
+        ]),
+    ]),
+    ("3.2", "Maîtrise du risque interne", [
+        ("3.2.a", "Un registre des risques SI est tenu à jour", [
+            "Le registre des risques est revu au moins annuellement",
+            "La criticité des risques est évaluée (impact × vraisemblance)",
+        ]),
+        ("3.2.b", "Les risques critiques ont un plan de traitement suivi", [
+            "Chaque risque critique dispose d'un porteur et d'un échéancier",
+            "L'avancement des traitements est suivi en comité",
+        ]),
+    ]),
+    ("4", "Améliorer continuellement la qualité", [
+        ("4.a", "Des indicateurs SI sont suivis", [
+            "Indicateurs de disponibilité, incidents et délais suivis",
+            "Un tableau de bord SI est présenté à la direction",
+        ]),
+        ("4.b", "Les demandes et incidents sont tracés", [
+            "Un outil de ticketing recense demandes et incidents",
+            "Les incidents majeurs font l'objet d'une analyse de causes",
+        ]),
+    ]),
+    ("5", "Être un établissement qui apprend", [
+        ("5.a", "Les retours d'expérience sont exploités", [
+            "Les retours d'expérience (incidents, audits, tests) sont analysés",
+            "Des actions d'amélioration sont tracées et suivies",
+        ]),
+        ("5.b", "Les compétences et la veille sont entretenues", [
+            "Les compétences SI des équipes sont entretenues (formations)",
+            "Une veille réglementaire et technique est organisée",
+        ]),
+    ]),
+    ("1", "Constituer le dispositif de pilotage", [
+        ("1.a", "La gouvernance SI et certification est organisée", [
+            "Un comité de pilotage SI se réunit au moins trimestriellement",
+            "Les responsabilités (cordinuteur HAS, DSI/RSSI) sont formalisées",
+        ]),
+        ("1.b", "La politique et le budget SI sont validés", [
+            "Une politique SI validée par la direction est documentée et diffusée",
+            "Un budget SI pluriannuel est voté et suivi",
+        ]),
+        ("1.c", "Le SI est connu et inventorié", [
+            "La cartographie applicative et technique est à jour",
+            "Les contrats, licences et maintenances sont recensés",
+        ]),
+    ]),
+    ("2", "Sécuriser le système d'information", [
+        ("2.a", "La sécurité est organisée et pilotée", [
+            "Une politique de sécurité des SI (PSSI) est diffusée à tous",
+            "Les habilitations d'accès sont gérées (arrivées, départs, mobilités)",
+        ]),
+        ("2.b", "Les mesures techniques de protection sont en place", [
+            "Les postes et serveurs sont maintenus à jour (correctifs)",
+            "Une protection réseau (pare-feu) et une protection antivirale sont actives",
+            "Le réseau est cloisonné (VLAN, restriction des flux)",
+        ]),
+        ("2.c", "Les sauvegardes sont maîtrisées", [
+            "Les sauvegardes sont réalisées régulièrement et restaurées à l'essai",
+            "Une copie externalisée ou déconnectée est conservée",
+        ]),
+    ]),
 ]
 
 
@@ -233,37 +309,46 @@ async def seed(db: AsyncSession) -> None:
             db.add(Exigence(domaine_id=domaine.id, reference=reference, libelle=libelle))
         logger.info("Référentiels de conformité créés (NIS2, ISO27001, ANSSI, CIS, HDS)")
 
+    # Référentiel HAS : création puis enrichissement idempotent (les bases existantes
+    # reçoivent automatiquement les chapitres/critères/sous-critères manquants au démarrage).
     if not await _existe(db, ReferentielHas):
-        ref = ReferentielHas(version="Référentiel certification 2024 (cadre initial)")
-        db.add(ref)
+        db.add(ReferentielHas(version="Référentiel certification HAS — i-Path (2024)"))
         await db.flush()
-        for reference, libelle in HAS_REF:
-            chapitre = ChapitreHas(referentiel_id=ref.id, reference=reference, libelle=libelle)
-            db.add(chapitre)
-            await db.flush()
-            if reference == "3.1":
-                db.add(
-                    CritereHas(
-                        chapitre_id=chapitre.id,
-                        reference="3.1.a",
-                        libelle="Le personnel est formé à l'usage sécurisé du SI",
-                        description="Formation à l'hygiène informatique et à la protection des données",
-                    )
+    ref_has = (await db.scalars(select(ReferentielHas).where(ReferentielHas.actif.is_(True)))).first()
+    if ref_has:
+        chapitres_existants = {
+            c.reference: c
+            for c in (await db.scalars(select(ChapitreHas).where(ChapitreHas.referentiel_id == ref_has.id))).all()
+        }
+        n_ajouts = 0
+        for ch_ref, ch_libelle, criteres in HAS_CHAPITRES:
+            chapitre = chapitres_existants.get(ch_ref)
+            if not chapitre:
+                chapitre = ChapitreHas(referentiel_id=ref_has.id, reference=ch_ref, libelle=ch_libelle)
+                db.add(chapitre)
+                await db.flush()
+                n_ajouts += 1
+            criteres_existants = {
+                cr.reference: cr
+                for cr in (await db.scalars(select(CritereHas).where(CritereHas.chapitre_id == chapitre.id))).all()
+            }
+            for cr_ref, cr_libelle, sous_criteres in criteres:
+                critere = criteres_existants.get(cr_ref)
+                if not critere:
+                    critere = CritereHas(chapitre_id=chapitre.id, reference=cr_ref, libelle=cr_libelle)
+                    db.add(critere)
+                    await db.flush()
+                    n_ajouts += 1
+                nb_sous = await db.scalar(
+                    select(func.count()).select_from(SousCritereHas).where(SousCritereHas.critere_id == critere.id)
                 )
-                db.add(
-                    CritereHas(
-                        chapitre_id=chapitre.id,
-                        reference="3.1.b",
-                        libelle="Les incidents et alertes SI sont gérés de manière coordonnée",
-                    )
-                )
-                db.add(
-                    CritereHas(
-                        chapitre_id=chapitre.id,
-                        reference="3.1.c",
-                        libelle="Un plan de secours informatique est documenté et testé",
-                    )
-                )
-        logger.info("Référentiel HAS initial créé")
+                if not nb_sous:
+                    for i, sc_libelle in enumerate(sous_criteres, start=1):
+                        db.add(SousCritereHas(
+                            critere_id=critere.id, reference=f"{cr_ref}.{chr(96 + i)}", libelle=sc_libelle,
+                        ))
+                    n_ajouts += 1
+        if n_ajouts:
+            logger.info("Référentiel HAS enrichi (%d éléments ajoutés)", n_ajouts)
 
     await db.flush()
