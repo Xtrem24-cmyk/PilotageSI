@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 from app.models.projet import PRIORITES, STATUTS_PROJET, TYPES_DEPENDANCE, TYPES_RESSOURCE
@@ -65,6 +67,7 @@ class TacheCreate(BaseModel):
     est_jalon: bool = False
     couleur: str | None = None
     ordre: int = 0
+    affecte_a_id: int | None = None
 
 
 class TacheUpdate(BaseModel):
@@ -79,6 +82,7 @@ class TacheUpdate(BaseModel):
     est_jalon: bool | None = None
     couleur: str | None = None
     ordre: int | None = None
+    affecte_a_id: int | None = None
 
 
 class TacheRead(ORMModel):
@@ -95,6 +99,21 @@ class TacheRead(ORMModel):
     est_jalon: bool
     couleur: str | None
     ordre: int
+    affecte_a_id: int | None = None
+    affecte_a_nom: str | None = None
+
+
+class TacheCommentaireCreate(BaseModel):
+    contenu: str = Field(min_length=1, max_length=5000)
+
+
+class TacheCommentaireRead(ORMModel):
+    id: int
+    tache_id: int
+    auteur_id: int | None
+    auteur_nom: str | None = None
+    contenu: str
+    cree_le: datetime | None = None
 
 
 class DependanceCreate(BaseModel):
@@ -138,6 +157,7 @@ class BudgetLigneRead(ORMModel):
 
 
 __all__ = [
+    "TacheCommentaireCreate", "TacheCommentaireRead",
     "PRIORITES", "STATUTS_PROJET", "TYPES_DEPENDANCE", "TYPES_RESSOURCE",
     "ProjetCreate", "ProjetUpdate", "ProjetRead",
     "TacheCreate", "TacheUpdate", "TacheRead",

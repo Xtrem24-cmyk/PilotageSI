@@ -44,6 +44,8 @@ class DocumentRead(ORMModel):
     statut: str
     version_courante: int
     createur_id: int | None
+    projet_id: int | None = None
+    projet_titre: str | None = None
     si_ids: list[int] = []
 
 

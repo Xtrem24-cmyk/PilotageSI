@@ -64,10 +64,27 @@ async def bootstrap(db: AsyncSession) -> None:
             await conn.execute(text("PRAGMA journal_mode=WAL"))
             await conn.execute(text("PRAGMA foreign_keys=ON"))
         await conn.run_sync(Base.metadata.create_all)
+        await _migrations(conn)
     await ensure_fts(db)
     await seed(db)
     await db.commit()
     logger.info("Base prête — %s", datetime.now(UTC).isoformat(timespec="seconds"))
+
+
+MIGRATIONS_COLONNES = (
+    # (table, colonne, définition SQL) — ajoutées si absentes (bases existantes)
+    ("document", "projet_id", "INTEGER REFERENCES projet(id)"),
+    ("tache", "affecte_a_id", "INTEGER REFERENCES utilisateur(id)"),
+)
+
+
+async def _migrations(conn) -> None:
+    """Migrations légères idempotentes pour les bases créées avant ces colonnes."""
+    for table, colonne, definition in MIGRATIONS_COLONNES:
+        resultats = await conn.execute(text(f"PRAGMA table_info({table})"))
+        colonnes = {row[1] for row in resultats}
+        if colonnes and colonne not in colonnes:
+            await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {colonne} {definition}"))
 
 
 def engine_begin():

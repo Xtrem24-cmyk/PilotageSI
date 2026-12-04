@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
-import type { BudgetLigne, Projet, Tache } from "@/lib/types";
-import { Badge, Button, Card, ErrorBanner, Field, Input, Modal, PageHeader, Spinner, Textarea } from "@/components/ui";
+import type { BudgetLigne, DocumentProjet, Projet, Tache, TacheCommentaire, UtilisateurAffectable } from "@/lib/types";
+import { Badge, Button, Card, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { dateFr, euros, libelle } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
 import Gantt from "@/components/Gantt";
@@ -15,9 +15,15 @@ export default function ProjetDetail() {
   const [projet, setProjet] = useState<Projet | null>(null);
   const [taches, setTaches] = useState<Tache[] | null>(null);
   const [budget, setBudget] = useState<BudgetLigne[]>([]);
+  const [documents, setDocuments] = useState<DocumentProjet[]>([]);
+  const [affectables, setAffectables] = useState<UtilisateurAffectable[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [editionTache, setEditionTache] = useState<Tache | null>(null);
+  const [parentSousEtape, setParentSousEtape] = useState<Tache | null>(null);
   const [nouvelleTache, setNouvelleTache] = useState(false);
+  const [commentairesTache, setCommentairesTache] = useState<Tache | null>(null);
+  const [ligneBudgetOuverte, setLigneBudgetOuverte] = useState(false);
+  const [uploadDoc, setUploadDoc] = useState<{ open: boolean; ligne: BudgetLigne | null }>({ open: false, ligne: null });
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -25,13 +31,17 @@ export default function ProjetDetail() {
       api.get<Projet>(`/projets/${projetId}`),
       api.get<Tache[]>(`/projets/${projetId}/taches`),
       api.get<BudgetLigne[]>(`/projets/${projetId}/budget`),
+      api.get<DocumentProjet[]>(`/projets/${projetId}/documents`),
+      api.get<UtilisateurAffectable[]>("/projets/utilisateurs-affectables"),
     ])
-      .then(([p, t, b]) => {
+      .then(([p, t, b, d, a]) => {
         setProjet(p);
         setTaches(t);
         setBudget(b);
+        setDocuments(d);
+        setAffectables(a);
       })
-      .catch((e) => setErreur(e.message));
+      .catch((e) => setErreur(e instanceof Error ? e.message : "Erreur de chargement"));
   }, [projetId]);
 
   useEffect(charger, [charger, siActif]);
@@ -44,6 +54,9 @@ export default function ProjetDetail() {
   const budgetPrevu = budget.reduce((s, b) => s + b.montant_prevu, 0) || projet.budget_prevu;
   const budgetEngage = budget.reduce((s, b) => s + b.montant_engage, 0) || projet.budget_engage;
 
+  const racines = taches.filter((t) => !t.parent_id);
+  const enfantsDe = (parentId: number) => taches.filter((t) => t.parent_id === parentId);
+
   async function supprimerTache(t: Tache) {
     if (!window.confirm(`Supprimer la tâche « ${t.libelle} » ?`)) return;
     try {
@@ -52,6 +65,49 @@ export default function ProjetDetail() {
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Erreur");
     }
+  }
+
+  async function supprimerLigneBudget(b: BudgetLigne) {
+    if (!window.confirm(`Supprimer la ligne budgétaire « ${b.libelle} » ?`)) return;
+    try {
+      await api.del(`/projets/${projetId}/budget/${b.id}`);
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
+  function ligneTache(t: Tache, niveau: number) {
+    return (
+      <tr key={t.id} className="border-b border-slate-100 align-top">
+        <td className="px-2 py-2" style={{ paddingLeft: `${8 + niveau * 24}px` }}>
+          {t.est_jalon && <span className="mr-1 text-amber-500">◆</span>}
+          <button className="font-medium text-primary hover:underline" onClick={() => setEditionTache(t)}>{t.libelle}</button>
+          {t.affecte_a_nom && (
+            <Badge className="ml-2 bg-indigo-100 text-indigo-800">👤 {t.affecte_a_nom}</Badge>
+          )}
+          <div className="mt-1 flex flex-wrap items-center gap-1">
+            <Button size="sm" variant="ghost" onClick={() => setParentSousEtape(t)}>+ Sous-étape</Button>
+            <Button size="sm" variant="ghost" onClick={() => setCommentairesTache(t)}>💬 Commentaires</Button>
+          </div>
+        </td>
+        <td className="px-2 py-2">{dateFr(t.date_debut)}</td>
+        <td className="px-2 py-2">{dateFr(t.date_fin)}</td>
+        <td className="px-2 py-2">{t.charge_prevue}</td>
+        <td className="px-2 py-2">{t.charge_reelle}</td>
+        <td className="px-2 py-2">
+          <div className="flex items-center gap-2">
+            <div className="h-1.5 w-16 overflow-hidden rounded bg-slate-200">
+              <div className="h-full bg-primary" style={{ width: `${t.avancement}%` }} />
+            </div>
+            <span className="text-2xs">{t.avancement} %</span>
+          </div>
+        </td>
+        <td className="px-2 py-2 text-right">
+          <Button size="sm" variant="ghost" onClick={() => supprimerTache(t)}>✕</Button>
+        </td>
+      </tr>
+    );
   }
 
   return (
@@ -92,8 +148,8 @@ export default function ProjetDetail() {
         </Card>
 
         <Card
-          title="Tâches, jalons et charges"
-          actions={<Button size="sm" onClick={() => setNouvelleTache(true)}>+ Nouvelle tâche</Button>}
+          title="Tâches, jalons, sous-étapes et charges"
+          actions={<Button size="sm" onClick={() => { setParentSousEtape(null); setEditionTache(null); setNouvelleTache(true); }}>+ Nouvelle tâche</Button>}
         >
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -109,38 +165,24 @@ export default function ProjetDetail() {
                 </tr>
               </thead>
               <tbody>
-                {taches.length === 0 && (
+                {racines.length === 0 && (
                   <tr><td colSpan={7} className="py-6 text-center text-slate-400">Aucune tâche</td></tr>
                 )}
-                {taches.map((t) => (
-                  <tr key={t.id} className="border-b border-slate-100">
-                    <td className="px-2 py-2">
-                      {t.est_jalon && <span className="mr-1 text-amber-500">◆</span>}
-                      <button className="font-medium text-primary hover:underline" onClick={() => setEditionTache(t)}>{t.libelle}</button>
-                    </td>
-                    <td className="px-2 py-2">{dateFr(t.date_debut)}</td>
-                    <td className="px-2 py-2">{dateFr(t.date_fin)}</td>
-                    <td className="px-2 py-2">{t.charge_prevue}</td>
-                    <td className="px-2 py-2">{t.charge_reelle}</td>
-                    <td className="px-2 py-2">
-                      <div className="flex items-center gap-2">
-                        <div className="h-1.5 w-16 overflow-hidden rounded bg-slate-200">
-                          <div className="h-full bg-primary" style={{ width: `${t.avancement}%` }} />
-                        </div>
-                        <span className="text-2xs">{t.avancement} %</span>
-                      </div>
-                    </td>
-                    <td className="px-2 py-2 text-right">
-                      <Button size="sm" variant="ghost" onClick={() => supprimerTache(t)}>✕</Button>
-                    </td>
-                  </tr>
+                {racines.map((t) => (
+                  <Fragment key={t.id}>
+                    {ligneTache(t, 0)}
+                    {enfantsDe(t.id).map((s) => ligneTache(s, 1))}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
           </div>
         </Card>
 
-        <Card title="Budget détaillé">
+        <Card
+          title="Budget détaillé"
+          actions={<Button size="sm" onClick={() => setLigneBudgetOuverte(true)}>+ Ajouter une ligne</Button>}
+        >
           {budget.length === 0 ? (
             <p className="text-sm text-slate-400">Aucune ligne budgétaire. Les montants saisis sur le projet sont utilisés.</p>
           ) : (
@@ -152,6 +194,7 @@ export default function ProjetDetail() {
                   <th className="px-2 py-2">Prévu</th>
                   <th className="px-2 py-2">Engagé</th>
                   <th className="px-2 py-2">Réalisé</th>
+                  <th className="px-2 py-2"></th>
                 </tr>
               </thead>
               <tbody>
@@ -162,6 +205,47 @@ export default function ProjetDetail() {
                     <td className="px-2 py-2">{euros(b.montant_prevu)}</td>
                     <td className="px-2 py-2">{euros(b.montant_engage)}</td>
                     <td className="px-2 py-2">{euros(b.montant_realise)}</td>
+                    <td className="px-2 py-2 text-right">
+                      <Button size="sm" variant="ghost" title="Pièce jointe (intégrée à la GED)" onClick={() => setUploadDoc({ open: true, ligne: b })}>📎</Button>
+                      <Button size="sm" variant="ghost" title="Supprimer la ligne" onClick={() => supprimerLigneBudget(b)}>✕</Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+
+        <Card
+          title="Documents du projet (GED)"
+          actions={<Button size="sm" onClick={() => setUploadDoc({ open: true, ligne: null })}>+ Joindre un document</Button>}
+        >
+          {documents.length === 0 ? (
+            <p className="text-sm text-slate-400">
+              Aucun document. Les pièces jointes du projet et des lignes budgétaires sont intégrées automatiquement à la GED.
+            </p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs uppercase text-slate-500">
+                  <th className="px-2 py-2">Document</th>
+                  <th className="px-2 py-2">Statut</th>
+                  <th className="px-2 py-2">Version</th>
+                  <th className="px-2 py-2"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {documents.map((d) => (
+                  <tr key={d.id} className="border-b border-slate-100">
+                    <td className="px-2 py-2">
+                      <div className="font-medium">{d.titre}</div>
+                      {d.description && <div className="text-xs text-slate-500">{d.description}</div>}
+                    </td>
+                    <td className="px-2 py-2"><Badge className="bg-slate-100 text-slate-700">{libelle(d.statut)}</Badge></td>
+                    <td className="px-2 py-2">v{d.version_courante}</td>
+                    <td className="px-2 py-2 text-right">
+                      <Link to="/ged" className="text-xs text-primary hover:underline">Voir dans la GED</Link>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -171,20 +255,45 @@ export default function ProjetDetail() {
       </div>
 
       <FormulaireTache
-        open={nouvelleTache || editionTache != null}
+        open={parentSousEtape != null || editionTache != null || nouvelleTache}
         projetId={projetId}
         tache={editionTache}
-        onClose={() => { setNouvelleTache(false); setEditionTache(null); }}
+        parent={parentSousEtape}
+        affectables={affectables}
+        onClose={() => { setEditionTache(null); setParentSousEtape(null); setNouvelleTache(false); }}
         onEnregistre={charger}
+      />
+
+      <FormulaireLigneBudget
+        open={ligneBudgetOuverte}
+        projetId={projetId}
+        onClose={() => setLigneBudgetOuverte(false)}
+        onEnregistre={charger}
+      />
+
+      <FormulaireDocument
+        open={uploadDoc.open}
+        projetId={projetId}
+        ligne={uploadDoc.ligne}
+        onClose={() => setUploadDoc({ open: false, ligne: null })}
+        onEnregistre={charger}
+      />
+
+      <CommentairesTache
+        open={commentairesTache != null}
+        tache={commentairesTache}
+        onClose={() => setCommentairesTache(null)}
       />
     </div>
   );
 }
 
-function FormulaireTache({ open, projetId, tache, onClose, onEnregistre }: {
+function FormulaireTache({ open, projetId, tache, parent, affectables, onClose, onEnregistre }: {
   open: boolean;
   projetId: number;
   tache: Tache | null;
+  parent: Tache | null;
+  affectables: UtilisateurAffectable[];
   onClose: () => void;
   onEnregistre: () => void;
 }) {
@@ -192,6 +301,7 @@ function FormulaireTache({ open, projetId, tache, onClose, onEnregistre }: {
   const [form, setForm] = useState({
     libelle: "", description: "", date_debut: "", date_fin: "",
     charge_prevue: 0, charge_reelle: 0, avancement: 0, est_jalon: false,
+    affecte_a_id: "" as string,
   });
 
   useEffect(() => {
@@ -205,12 +315,13 @@ function FormulaireTache({ open, projetId, tache, onClose, onEnregistre }: {
         charge_reelle: tache.charge_reelle,
         avancement: tache.avancement,
         est_jalon: tache.est_jalon,
+        affecte_a_id: tache.affecte_a_id ? String(tache.affecte_a_id) : "",
       });
     } else {
-      setForm({ libelle: "", description: "", date_debut: "", date_fin: "", charge_prevue: 0, charge_reelle: 0, avancement: 0, est_jalon: false });
+      setForm({ libelle: "", description: "", date_debut: "", date_fin: "", charge_prevue: 0, charge_reelle: 0, avancement: 0, est_jalon: false, affecte_a_id: "" });
     }
     setErreur(null);
-  }, [tache, open]);
+  }, [tache, parent, open]);
 
   async function soumettre(e: FormEvent) {
     e.preventDefault();
@@ -218,6 +329,8 @@ function FormulaireTache({ open, projetId, tache, onClose, onEnregistre }: {
     const payload = {
       ...form,
       projet_id: projetId,
+      parent_id: parent?.id ?? null,
+      affecte_a_id: form.affecte_a_id ? Number(form.affecte_a_id) : null,
       description: form.description || null,
       date_debut: form.date_debut || null,
       date_fin: form.date_fin || null,
@@ -233,7 +346,7 @@ function FormulaireTache({ open, projetId, tache, onClose, onEnregistre }: {
   }
 
   return (
-    <Modal open={open} title={tache ? `Modifier « ${tache.libelle} »` : "Nouvelle tâche"} onClose={onClose}>
+    <Modal open={open} title={tache ? `Modifier « ${tache.libelle} »` : parent ? `Nouvelle sous-étape de « ${parent.libelle} »` : "Nouvelle tâche"} onClose={onClose}>
       <ErrorBanner message={erreur} />
       <form onSubmit={soumettre} className="space-y-3">
         <Field label="Libellé">
@@ -241,6 +354,14 @@ function FormulaireTache({ open, projetId, tache, onClose, onEnregistre }: {
         </Field>
         <Field label="Description">
           <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+        <Field label="Affectée à">
+          <Select value={form.affecte_a_id} onChange={(e) => setForm({ ...form, affecte_a_id: e.target.value })}>
+            <option value="">— Non affectée —</option>
+            {affectables.map((u) => (
+              <option key={u.id} value={u.id}>{u.nom_complet} ({u.email})</option>
+            ))}
+          </Select>
         </Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Début"><Input type="date" value={form.date_debut} onChange={(e) => setForm({ ...form, date_debut: e.target.value })} /></Field>
@@ -258,6 +379,203 @@ function FormulaireTache({ open, projetId, tache, onClose, onEnregistre }: {
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
           <Button type="submit">Enregistrer</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function FormulaireLigneBudget({ open, projetId, onClose, onEnregistre }: {
+  open: boolean;
+  projetId: number;
+  onClose: () => void;
+  onEnregistre: () => void;
+}) {
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [form, setForm] = useState({ libelle: "", annee: new Date().getFullYear(), montant_prevu: 0, montant_engage: 0, montant_realise: 0 });
+
+  useEffect(() => {
+    if (open) {
+      setForm({ libelle: "", annee: new Date().getFullYear(), montant_prevu: 0, montant_engage: 0, montant_realise: 0 });
+      setErreur(null);
+    }
+  }, [open]);
+
+  async function soumettre(e: FormEvent) {
+    e.preventDefault();
+    setErreur(null);
+    try {
+      await api.post(`/projets/${projetId}/budget`, { ...form, annee: form.annee || null });
+      onEnregistre();
+      onClose();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  return (
+    <Modal open={open} title="Nouvelle ligne budgétaire" onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      <form onSubmit={soumettre} className="space-y-3">
+        <Field label="Libellé">
+          <Input value={form.libelle} onChange={(e) => setForm({ ...form, libelle: e.target.value })} required maxLength={200} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Année"><Input type="number" min={2000} max={2100} value={form.annee} onChange={(e) => setForm({ ...form, annee: Number(e.target.value) })} /></Field>
+          <Field label="Montant prévu (€)"><Input type="number" min={0} step={0.01} value={form.montant_prevu} onChange={(e) => setForm({ ...form, montant_prevu: Number(e.target.value) })} /></Field>
+          <Field label="Montant engagé (€)"><Input type="number" min={0} step={0.01} value={form.montant_engage} onChange={(e) => setForm({ ...form, montant_engage: Number(e.target.value) })} /></Field>
+          <Field label="Montant réalisé (€)"><Input type="number" min={0} step={0.01} value={form.montant_realise} onChange={(e) => setForm({ ...form, montant_realise: Number(e.target.value) })} /></Field>
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
+          <Button type="submit">Ajouter</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function FormulaireDocument({ open, projetId, ligne, onClose, onEnregistre }: {
+  open: boolean;
+  projetId: number;
+  ligne: BudgetLigne | null;
+  onClose: () => void;
+  onEnregistre: () => void;
+}) {
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [libelleDoc, setLibelleDoc] = useState("");
+  const [fichier, setFichier] = useState<File | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setLibelleDoc("");
+      setFichier(null);
+      setErreur(null);
+      setEnvoi(false);
+    }
+  }, [open]);
+
+  async function soumettre(e: FormEvent) {
+    e.preventDefault();
+    if (!fichier) {
+      setErreur("Sélectionnez un fichier");
+      return;
+    }
+    setErreur(null);
+    setEnvoi(true);
+    const params = new URLSearchParams();
+    if (libelleDoc.trim()) params.set("libelle", libelleDoc.trim());
+    if (ligne) params.set("budget_ligne_id", String(ligne.id));
+    const data = new FormData();
+    data.append("fichier", fichier);
+    try {
+      await api.post(`/projets/${projetId}/documents${params.toString() ? `?${params}` : ""}`, data, true);
+      onEnregistre();
+      onClose();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur d'envoi");
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  return (
+    <Modal open={open} title={ligne ? `Pièce jointe — ligne « ${ligne.libelle} »` : "Joindre un document au projet"} onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      <form onSubmit={soumettre} className="space-y-3">
+        <Field label="Fichier">
+          <Input type="file" onChange={(e) => setFichier(e.target.files?.[0] ?? null)} required />
+        </Field>
+        <Field label="Libellé (optionnel — sinon nom du fichier)">
+          <Input value={libelleDoc} onChange={(e) => setLibelleDoc(e.target.value)} maxLength={300} />
+        </Field>
+        <p className="text-xs text-slate-500">
+          Le fichier est intégré à la GED (catégorie « Projets »), chiffré et versionné.
+          {ligne && " Il sera rattaché à la ligne budgétaire sélectionnée."}
+        </p>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
+          <Button type="submit" disabled={envoi}>{envoi ? "Envoi…" : "Joindre"}</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function CommentairesTache({ open, tache, onClose }: {
+  open: boolean;
+  tache: Tache | null;
+  onClose: () => void;
+}) {
+  const [commentaires, setCommentaires] = useState<TacheCommentaire[] | null>(null);
+  const [contenu, setContenu] = useState("");
+  const [erreur, setErreur] = useState<string | null>(null);
+
+  const chargerCommentaires = useCallback(() => {
+    if (!tache) return;
+    api.get<TacheCommentaire[]>(`/projets/taches/${tache.id}/commentaires`)
+      .then((c) => setCommentaires(c))
+      .catch((e) => setErreur(e instanceof Error ? e.message : "Erreur"));
+  }, [tache]);
+
+  useEffect(() => {
+    if (open && tache) {
+      setCommentaires(null);
+      setContenu("");
+      setErreur(null);
+      chargerCommentaires();
+    }
+  }, [open, tache, chargerCommentaires]);
+
+  async function ajouter(e: FormEvent) {
+    e.preventDefault();
+    if (!tache || !contenu.trim()) return;
+    setErreur(null);
+    try {
+      await api.post(`/projets/taches/${tache.id}/commentaires`, { contenu: contenu.trim() });
+      setContenu("");
+      chargerCommentaires();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  async function supprimer(c: TacheCommentaire) {
+    if (!tache || !window.confirm("Supprimer ce commentaire ?")) return;
+    try {
+      await api.del(`/projets/taches/${tache.id}/commentaires/${c.id}`);
+      chargerCommentaires();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  return (
+    <Modal open={open} title={tache ? `Commentaires — « ${tache.libelle} »` : "Commentaires"} onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      <div className="max-h-64 space-y-2 overflow-y-auto">
+        {commentaires === null && <Spinner label="Chargement des commentaires…" />}
+        {commentaires?.length === 0 && <p className="text-sm text-slate-400">Aucun commentaire pour l'instant.</p>}
+        {commentaires?.map((c) => (
+          <div key={c.id} className="rounded border border-border p-2">
+            <div className="flex items-center justify-between text-xs text-slate-500">
+              <span>{c.auteur_nom ?? "Utilisateur"} · {dateFr(c.cree_le)}</span>
+              <Button size="sm" variant="ghost" onClick={() => supprimer(c)}>✕</Button>
+            </div>
+            <p className="mt-1 whitespace-pre-wrap text-sm">{c.contenu}</p>
+          </div>
+        ))}
+      </div>
+      <form onSubmit={ajouter} className="mt-3 space-y-2">
+        <Textarea
+          rows={2}
+          placeholder="Ajouter un commentaire…"
+          value={contenu}
+          onChange={(e) => setContenu(e.target.value)}
+        />
+        <div className="flex justify-end">
+          <Button type="submit" disabled={!contenu.trim()}>Publier</Button>
         </div>
       </form>
     </Modal>

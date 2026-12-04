@@ -46,6 +46,7 @@ class Document(Base, TimestampMixin):
     statut: Mapped[str] = mapped_column(String(15), default="brouillon", server_default="brouillon")
     version_courante: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     createur_id: Mapped[int | None] = mapped_column(ForeignKey("utilisateur.id"), nullable=True)
+    projet_id: Mapped[int | None] = mapped_column(ForeignKey("projet.id"), nullable=True)
 
     categorie: Mapped["CategorieGed | None"] = relationship(back_populates="documents")
     versions: Mapped[list["DocumentVersion"]] = relationship(
