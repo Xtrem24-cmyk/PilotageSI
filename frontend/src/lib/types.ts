@@ -59,6 +59,34 @@ export interface Tache {
   est_jalon: boolean;
   couleur: string | null;
   ordre: number;
+  affecte_a_id: number | null;
+  affecte_a_nom: string | null;
+}
+
+export interface TacheCommentaire {
+  id: number;
+  tache_id: number;
+  auteur_id: number | null;
+  auteur_nom: string | null;
+  contenu: string;
+  cree_le: string;
+}
+
+export interface UtilisateurAffectable {
+  id: number;
+  nom_complet: string;
+  email: string;
+}
+
+export interface DocumentProjet {
+  id: number;
+  titre: string;
+  description: string | null;
+  categorie_id: number | null;
+  statut: string;
+  version_courante: number;
+  projet_id: number | null;
+  projet_titre: string | null;
 }
 
 export interface Action {

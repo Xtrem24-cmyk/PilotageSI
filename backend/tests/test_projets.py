@@ -94,6 +94,180 @@ def test_budget_lignes(client, auth_headers):
     assert lignes[0]["montant_prevu"] == 5000
 
 
+def test_budget_cycle_complet(client, auth_headers):
+    """Ajout, listing puis suppression d'une ligne budgétaire."""
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet budget cycle", "statut": "en_cours"})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+
+    r = client.post(
+        f"/api/v1/projets/{pid}/budget",
+        headers=auth_headers,
+        json={"libelle": "Matériel serveur", "annee": 2026, "montant_prevu": 8000, "montant_engage": 2000, "montant_realise": 1500},
+    )
+    assert r.status_code == 201, r.text
+    ligne = r.json()
+    assert ligne["libelle"] == "Matériel serveur"
+    assert ligne["montant_prevu"] == 8000
+
+    r = client.get(f"/api/v1/projets/{pid}/budget", headers=auth_headers)
+    assert r.status_code == 200
+    assert [l["id"] for l in r.json()] == [ligne["id"]]
+
+    r = client.delete(f"/api/v1/projets/{pid}/budget/{ligne['id']}", headers=auth_headers)
+    assert r.status_code == 204
+
+    r = client.get(f"/api/v1/projets/{pid}/budget", headers=auth_headers)
+    assert r.json() == []
+
+
+def test_document_projet_integre_ged(client, auth_headers):
+    """Une pièce jointe ajoutée depuis la fiche projet (avec ligne budgétaire) est intégrée à la GED."""
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet documents", "statut": "en_cours"})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+
+    r = client.post(
+        f"/api/v1/projets/{pid}/budget", headers=auth_headers, json={"libelle": "Développement", "annee": 2026, "montant_prevu": 12000}
+    )
+    assert r.status_code == 201
+    ligne_id = r.json()["id"]
+
+    contenu = b"Cahier des charges du projet"
+    r = client.post(
+        f"/api/v1/projets/{pid}/documents?budget_ligne_id={ligne_id}&libelle=Cahier%20des%20charges",
+        headers=auth_headers,
+        files={"fichier": ("cdc.txt", contenu, "text/plain")},
+    )
+    assert r.status_code == 201, r.text
+    doc = r.json()
+    assert doc["titre"] == "Cahier des charges"
+    assert doc["projet_id"] == pid
+    assert doc["projet_titre"] == "Projet documents"
+
+    # Visible dans la liste des documents du projet
+    r = client.get(f"/api/v1/projets/{pid}/documents", headers=auth_headers)
+    assert r.status_code == 200
+    assert any(d["id"] == doc["id"] for d in r.json())
+
+    # Intégré à la GED (catégorie PROJETS, description de la ligne budgétaire)
+    r = client.get("/api/v1/ged", headers=auth_headers)
+    assert r.status_code == 200
+    ged = next(d for d in r.json() if d["id"] == doc["id"])
+    assert ged["projet_id"] == pid
+    assert "Pièce jointe de la ligne budgétaire" in (ged.get("description") or "")
+
+    # Le fichier est récupérable (déchiffré) via la GED
+    r = client.get(f"/api/v1/ged/{doc['id']}/versions", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    version_id = r.json()[0]["id"]
+    r = client.get(f"/api/v1/ged/versions/{version_id}/telecharger", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.content == contenu
+
+    # Suppression du document via la GED
+    r = client.delete(f"/api/v1/ged/{doc['id']}", headers=auth_headers)
+    assert r.status_code == 204
+
+
+def test_commentaires_tache(client, auth_headers):
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet commentaires", "statut": "en_cours"})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+    r = client.post(f"/api/v1/projets/{pid}/taches", headers=auth_headers, json={"projet_id": pid, "libelle": "Étape A"})
+    assert r.status_code == 201
+    tid = r.json()["id"]
+
+    r = client.post(f"/api/v1/projets/taches/{tid}/commentaires", headers=auth_headers, json={"contenu": "Premier point d'avancement"})
+    assert r.status_code == 201, r.text
+    com = r.json()
+    assert com["contenu"] == "Premier point d'avancement"
+    assert com["tache_id"] == tid
+
+    r = client.get(f"/api/v1/projets/taches/{tid}/commentaires", headers=auth_headers)
+    assert r.status_code == 200
+    assert [c["id"] for c in r.json()] == [com["id"]]
+
+    r = client.delete(f"/api/v1/projets/taches/{tid}/commentaires/{com['id']}", headers=auth_headers)
+    assert r.status_code == 204
+    r = client.get(f"/api/v1/projets/taches/{tid}/commentaires", headers=auth_headers)
+    assert r.json() == []
+
+
+def test_sous_etapes_et_avancement_parent(client, auth_headers):
+    """L'avancement d'une tâche parente est la moyenne de ses sous-étapes ; celle du projet, la moyenne des racines."""
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet sous-étapes", "statut": "en_cours"})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+
+    r = client.post(f"/api/v1/projets/{pid}/taches", headers=auth_headers, json={"projet_id": pid, "libelle": "Phase 1"})
+    assert r.status_code == 201
+    parent = r.json()
+    assert parent["avancement"] == 0
+
+    for libelle, av in (("Étude", 50), ("Réalisation", 100)):
+        r = client.post(
+            f"/api/v1/projets/{pid}/taches",
+            headers=auth_headers,
+            json={"projet_id": pid, "libelle": libelle, "parent_id": parent["id"], "avancement": av},
+        )
+        assert r.status_code == 201, r.text
+
+    r = client.get(f"/api/v1/projets/{pid}/taches", headers=auth_headers)
+    taches = {t["libelle"]: t for t in r.json()}
+    assert "parent_id" not in taches["Étude"] or taches["Étude"]["parent_id"] == parent["id"]
+    assert taches["Phase 1"]["avancement"] == 75
+
+    r = client.get(f"/api/v1/projets/{pid}", headers=auth_headers)
+    assert r.json()["avancement"] == 75
+
+    # Un parent d'un autre projet est refusé
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Autre projet", "statut": "en_cours"})
+    autre_pid = r.json()["id"]
+    r = client.post(
+        f"/api/v1/projets/{autre_pid}/taches",
+        headers=auth_headers,
+        json={"projet_id": autre_pid, "libelle": "Orpheline", "parent_id": parent["id"]},
+    )
+    assert r.status_code == 400
+
+
+def test_affectation_tache(client, auth_headers):
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet affectation", "statut": "en_cours"})
+    assert r.status_code == 201
+    pid = r.json()["id"]
+
+    r = client.get("/api/v1/projets/utilisateurs-affectables", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    affectables = r.json()
+    assert len(affectables) >= 1
+    assert {"id", "nom_complet", "email"} <= set(affectables[0].keys())
+    uid = affectables[0]["id"]
+
+    r = client.post(
+        f"/api/v1/projets/{pid}/taches",
+        headers=auth_headers,
+        json={"projet_id": pid, "libelle": "Audit de sécurité", "affecte_a_id": uid},
+    )
+    assert r.status_code == 201, r.text
+    tache = r.json()
+    assert tache["affecte_a_id"] == uid
+    assert tache["affecte_a_nom"]
+
+    # Réaffectation via PATCH
+    r = client.patch(f"/api/v1/projets/taches/{tache['id']}", headers=auth_headers, json={"affecte_a_id": None})
+    assert r.status_code == 200
+    assert r.json()["affecte_a_id"] is None
+
+    # Utilisateur inconnu refusé
+    r = client.post(
+        f"/api/v1/projets/{pid}/taches",
+        headers=auth_headers,
+        json={"projet_id": pid, "libelle": "Inconnue", "affecte_a_id": 999999},
+    )
+    assert r.status_code == 400
+
+
 def test_filtre_si_actif_documentation(client, auth_headers):
     """Un projet non rattaché à un SI n'apparaît pas dans la liste filtrée par SI (comportement voulu)."""
     r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet mutualise", "si_ids": []})

@@ -55,6 +55,7 @@ class Tache(Base):
     est_jalon: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     couleur: Mapped[str | None] = mapped_column(String(9))
     ordre: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    affecte_a_id: Mapped[int | None] = mapped_column(ForeignKey("utilisateur.id"), nullable=True)
 
     projet: Mapped["Projet"] = relationship(back_populates="taches")
     dependances_source: Mapped[list["TacheDependance"]] = relationship(
@@ -99,6 +100,17 @@ class AffectationRessource(Base):
     charge_jh: Mapped[float] = mapped_column(Float, default=0, server_default="0")
 
     ressource: Mapped["Ressource"] = relationship(lazy="selectin")
+
+
+class TacheCommentaire(Base, TimestampMixin):
+    __tablename__ = "tache_commentaire"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tache_id: Mapped[int] = mapped_column(ForeignKey("tache.id", ondelete="CASCADE"), index=True)
+    auteur_id: Mapped[int | None] = mapped_column(ForeignKey("utilisateur.id"), nullable=True)
+    contenu: Mapped[str] = mapped_column(Text)
+
+    auteur: Mapped["Utilisateur | None"] = relationship(lazy="selectin")
 
 
 class BudgetLigne(Base):
