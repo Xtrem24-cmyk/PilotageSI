@@ -26,6 +26,14 @@ from app.models.risque import (
 from app.models.audit import Audit, ConstatAudit
 from app.models.ged import CategorieGed, Document, DocumentVersion
 from app.models.preuve import Preuve, PreuveLien
+from app.models.rgpd import (
+    Aipd,
+    AipdRisque,
+    Autorisation,
+    AutorisationEtape,
+    Charte,
+    CharteAcceptation,
+)
 from app.models.cartographie import Application, CartographieVue, Equipement, Flux
 from app.models.ops import (
     ExportJob,
@@ -43,6 +51,12 @@ __all__ = [
     "RattachementSI",
     "Projet",
     "Tache",
+    "Aipd",
+    "AipdRisque",
+    "Autorisation",
+    "AutorisationEtape",
+    "Charte",
+    "CharteAcceptation",
     "TacheDependance",
     "Ressource",
     "AffectationRessource",

@@ -47,6 +47,7 @@ class Document(Base, TimestampMixin):
     version_courante: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     createur_id: Mapped[int | None] = mapped_column(ForeignKey("utilisateur.id"), nullable=True)
     projet_id: Mapped[int | None] = mapped_column(ForeignKey("projet.id"), nullable=True)
+    aipd_id: Mapped[int | None] = mapped_column(ForeignKey("aipd.id"), nullable=True)
 
     categorie: Mapped["CategorieGed | None"] = relationship(back_populates="documents")
     versions: Mapped[list["DocumentVersion"]] = relationship(

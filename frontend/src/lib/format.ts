@@ -1,8 +1,14 @@
 export const ETATS_ACTION = ["a_faire", "en_cours", "terminee", "annulee"] as const;
 export const PRIORITES = ["basse", "moyenne", "haute", "critique"] as const;
 export const ORIGINES = [
-  "projet", "has", "nis2", "audit", "risque", "controle_interne", "hds", "anssi", "iso27001", "cis", "manuel",
+  "projet", "has", "nis2", "audit", "risque", "controle_interne", "hds", "anssi", "iso27001", "cis", "rgpd", "manuel",
 ] as const;
+export const TYPES_AUTORISATION = [
+  "ia", "acces_repertoire", "acces_serveur", "acces_application", "acces_bdd", "acces_physique", "autre",
+] as const;
+export const STATUTS_AIPD = ["brouillon", "en_cours", "a_revoir", "validee", "refusee"] as const;
+export const STATUTS_AUTORISATION = ["brouillon", "soumise", "validee", "refusee", "revoquee", "expiree"] as const;
+export const RISQUES_RESIDUELS = ["faible", "moyen", "eleve"] as const;
 export const STATUTS_PROJET = ["ideation", "en_cours", "en_pause", "termine", "annule", "en_retard"] as const;
 export const STATUTS_EVAL_HAS = ["conforme", "partiellement_conforme", "non_conforme", "non_evalue"] as const;
 export const STATUTS_EVAL_NIS2 = [
@@ -40,7 +46,25 @@ export function libelle(valeur: string | null | undefined): string {
     hds: "HDS",
     anssi: "ANSSI",
     cis: "CIS Controls",
+    rgpd: "RGPD",
     manuel: "Manuel",
+    ia: "Intelligence artificielle",
+    acces_repertoire: "Accès répertoires",
+    acces_serveur: "Accès serveurs",
+    acces_application: "Accès application",
+    acces_bdd: "Accès base de données",
+    acces_physique: "Accès physique",
+    autre: "Autre",
+    a_revoir: "À revoir",
+    validee: "Validée",
+    refusee: "Refusée",
+    soumise: "Soumise",
+    revoquee: "Révoquée",
+    expiree: "Expirée",
+    en_attente: "En attente",
+    faible: "Faible",
+    moyen: "Moyen",
+    eleve: "Élevé",
     interne: "Interne",
     externe: "Externe",
     brouillon: "Brouillon",

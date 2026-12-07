@@ -74,6 +74,7 @@ async def bootstrap(db: AsyncSession) -> None:
 MIGRATIONS_COLONNES = (
     # (table, colonne, définition SQL) — ajoutées si absentes (bases existantes)
     ("document", "projet_id", "INTEGER REFERENCES projet(id)"),
+    ("document", "aipd_id", "INTEGER REFERENCES aipd(id)"),
     ("tache", "affecte_a_id", "INTEGER REFERENCES utilisateur(id)"),
     ("preuve", "document_id", "INTEGER REFERENCES document(id)"),
     ("budget_ligne", "nature", "TEXT DEFAULT 'investissement'"),
