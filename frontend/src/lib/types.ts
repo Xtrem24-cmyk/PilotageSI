@@ -15,6 +15,7 @@ export interface Utilisateur {
   prenom: string | null;
   role: string;
   actif: boolean;
+  otp_actif: boolean;
   dernier_login: string | null;
   si_ids: number[];
 }

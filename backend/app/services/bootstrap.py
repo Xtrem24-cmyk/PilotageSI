@@ -77,6 +77,8 @@ MIGRATIONS_COLONNES = (
     ("tache", "affecte_a_id", "INTEGER REFERENCES utilisateur(id)"),
     ("preuve", "document_id", "INTEGER REFERENCES document(id)"),
     ("budget_ligne", "nature", "TEXT DEFAULT 'investissement'"),
+    ("utilisateur", "otp_secret", "TEXT"),
+    ("utilisateur", "otp_actif", "INTEGER DEFAULT 0"),
 )
 
 

@@ -11,6 +11,7 @@ from app.core.deps import DbDep, UserDep
 from app.core.security import (
     check_login_allowed,
     create_access_token,
+    create_mfa_token,
     create_refresh_token,
     decode_token,
     hash_password,
@@ -19,7 +20,10 @@ from app.core.security import (
     verify_password,
 )
 from app.models.si import Utilisateur
-from app.schemas.si import ChangePasswordIn, LoginIn, TokenOut, UtilisateurRead
+from app.schemas.si import (
+    ChangePasswordIn, LoginIn, MfaCodeIn, MfaVerifIn, TokenOut, UtilisateurRead,
+)
+from app.services.otp import generer_secret, uri_otpauth, verifier_code
 from app.services.si_service import log_audit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -58,8 +62,72 @@ async def login(payload: LoginIn, request: Request, response: Response, db: DbDe
     user.dernier_login = datetime.now(UTC)
     ip = request.client.host if request.client else None
     await log_audit(db, user.id, "LOGIN", "utilisateur", user.id, None, ip)
+    if user.otp_actif and user.otp_secret:
+        # Mot de passe correct mais MFA requis : jeton provisoire (5 min) en attente du code OTP.
+        return TokenOut(access_token=create_mfa_token(user.id), role=user.role, nom=user.nom_complet, mfa_requis=True)
     _set_cookies(response, user.id)
     return TokenOut(access_token=create_access_token(user.id), role=user.role, nom=user.nom_complet)
+
+
+@router.post("/mfa/verifier", response_model=TokenOut)
+async def mfa_verifier(payload: MfaVerifIn, request: Request, response: Response, db: DbDep):
+    """Deuxième étape de connexion : vérification du code OTP."""
+    user_id = decode_token(payload.pre_auth, "mfa")
+    user = await db.get(Utilisateur, user_id)
+    if not user or not user.actif or not user.otp_actif or not user.otp_secret:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session de vérification invalide")
+    if not verifier_code(user.otp_secret, payload.code):
+        await log_audit(db, user.id, "LOGIN_MFA_ECHEC", "utilisateur", user.id, None, request.client.host if request.client else None)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Code OTP invalide ou expiré")
+    ip = request.client.host if request.client else None
+    await log_audit(db, user.id, "LOGIN_MFA", "utilisateur", user.id, None, ip)
+    _set_cookies(response, user.id)
+    return TokenOut(access_token=create_access_token(user.id), role=user.role, nom=user.nom_complet)
+
+
+async def _cible_mfa(utilisateur_id: int | None, user, db):
+    """Résout l'utilisateur cible d'une opération MFA : soi-même, ou autrui avec rôle dsi/rssi."""
+    if utilisateur_id is None or utilisateur_id == user.id:
+        return user
+    if user.role not in ("dsi", "rssi"):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Droits insuffisants pour gérer le MFA d'un autre utilisateur")
+    cible = await db.get(Utilisateur, utilisateur_id)
+    if not cible:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Utilisateur introuvable")
+    return cible
+
+
+@router.post("/mfa/activer")
+@router.post("/mfa/activer/{utilisateur_id}")
+async def mfa_activer(utilisateur_id: int | None = None, *, user: UserDep, db: DbDep):
+    """Génère (ou régénère) le secret TOTP. Le MFA ne devient actif qu'après confirmation par un code valide."""
+    cible = await _cible_mfa(utilisateur_id, user, db)
+    cible.otp_secret = generer_secret()
+    cible.otp_actif = False
+    await log_audit(db, user.id, "MFA_ACTIVER", "utilisateur", cible.id, None, None)
+    return {"secret": cible.otp_secret, "otpauth_uri": uri_otpauth(cible.otp_secret, cible.email)}
+
+
+@router.post("/mfa/confirmer")
+@router.post("/mfa/confirmer/{utilisateur_id}")
+async def mfa_confirmer(utilisateur_id: int | None = None, payload: MfaCodeIn = None, *, user: UserDep, db: DbDep):
+    """Confirme l'activation du MFA avec un code valide (évite tout verrouillage accidentel)."""
+    cible = await _cible_mfa(utilisateur_id, user, db)
+    if not cible.otp_secret or not verifier_code(cible.otp_secret, payload.code):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Code OTP invalide — MFA non activé")
+    cible.otp_actif = True
+    await log_audit(db, user.id, "MFA_CONFIRME", "utilisateur", cible.id, None, None)
+    return {"detail": "MFA activé"}
+
+
+@router.post("/mfa/desactiver")
+@router.post("/mfa/desactiver/{utilisateur_id}")
+async def mfa_desactiver(utilisateur_id: int | None = None, *, user: UserDep, db: DbDep):
+    cible = await _cible_mfa(utilisateur_id, user, db)
+    cible.otp_secret = None
+    cible.otp_actif = False
+    await log_audit(db, user.id, "MFA_DESACTIVER", "utilisateur", cible.id, None, None)
+    return {"detail": "MFA désactivé"}
 
 
 @router.post("/logout")
@@ -89,6 +157,7 @@ async def me(user: UserDep, db: DbDep):
     return UtilisateurRead(
         id=utilisateur.id, email=utilisateur.email, nom=utilisateur.nom,
         prenom=utilisateur.prenom, role=utilisateur.role, actif=utilisateur.actif,
+        otp_actif=utilisateur.otp_actif,
         dernier_login=utilisateur.dernier_login,
         si_ids=[s.si_id for s in utilisateur.sis],
     )

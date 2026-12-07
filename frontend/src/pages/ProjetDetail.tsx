@@ -292,6 +292,7 @@ export default function ProjetDetail() {
         tache={editionTache}
         parent={parentSousEtape}
         affectables={affectables}
+        taches={taches}
         onClose={() => { setEditionTache(null); setParentSousEtape(null); setNouvelleTache(false); }}
         onEnregistre={charger}
       />
@@ -422,12 +423,13 @@ function FormulaireEditerProjet({ open, projet, onClose, onEnregistre }: {
   );
 }
 
-function FormulaireTache({ open, projetId, tache, parent, affectables, onClose, onEnregistre }: {
+function FormulaireTache({ open, projetId, tache, parent, affectables, taches, onClose, onEnregistre }: {
   open: boolean;
   projetId: number;
   tache: Tache | null;
   parent: Tache | null;
   affectables: UtilisateurAffectable[];
+  taches: Tache[];
   onClose: () => void;
   onEnregistre: () => void;
 }) {
@@ -436,9 +438,11 @@ function FormulaireTache({ open, projetId, tache, parent, affectables, onClose, 
     libelle: "", description: "", date_debut: "", date_fin: "",
     charge_prevue: 0, charge_reelle: 0, avancement: 0, est_jalon: false,
     affecte_a_id: "" as string,
+    parent_id: "" as string,
   });
 
   useEffect(() => {
+    const parentId = tache?.parent_id ?? parent?.id ?? null;
     if (tache) {
       setForm({
         libelle: tache.libelle,
@@ -450,12 +454,30 @@ function FormulaireTache({ open, projetId, tache, parent, affectables, onClose, 
         avancement: tache.avancement,
         est_jalon: tache.est_jalon,
         affecte_a_id: tache.affecte_a_id ? String(tache.affecte_a_id) : "",
+        parent_id: parentId != null ? String(parentId) : "",
       });
     } else {
-      setForm({ libelle: "", description: "", date_debut: "", date_fin: "", charge_prevue: 0, charge_reelle: 0, avancement: 0, est_jalon: false, affecte_a_id: "" });
+      setForm({ libelle: "", description: "", date_debut: "", date_fin: "", charge_prevue: 0, charge_reelle: 0, avancement: 0, est_jalon: false, affecte_a_id: "", parent_id: parentId != null ? String(parentId) : "" });
     }
     setErreur(null);
   }, [tache, parent, open]);
+
+  // Choix possibles de tâche parente : toutes sauf la tâche elle-même et ses descendantes
+  const parentsPossibles = (() => {
+    if (!tache) return taches;
+    const descendants = new Set<number>([tache.id]);
+    let evolution = true;
+    while (evolution) {
+      evolution = false;
+      for (const t of taches) {
+        if (t.parent_id != null && descendants.has(t.parent_id) && !descendants.has(t.id)) {
+          descendants.add(t.id);
+          evolution = true;
+        }
+      }
+    }
+    return taches.filter((t) => !descendants.has(t.id));
+  })();
 
   async function soumettre(e: FormEvent) {
     e.preventDefault();
@@ -463,7 +485,7 @@ function FormulaireTache({ open, projetId, tache, parent, affectables, onClose, 
     const payload = {
       ...form,
       projet_id: projetId,
-      parent_id: parent?.id ?? null,
+      parent_id: form.parent_id ? Number(form.parent_id) : null,
       affecte_a_id: form.affecte_a_id ? Number(form.affecte_a_id) : null,
       description: form.description || null,
       date_debut: form.date_debut || null,
@@ -488,6 +510,14 @@ function FormulaireTache({ open, projetId, tache, parent, affectables, onClose, 
         </Field>
         <Field label="Description">
           <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+        <Field label="Tâche parente">
+          <Select value={form.parent_id} onChange={(e) => setForm({ ...form, parent_id: e.target.value })}>
+            <option value="">— Tâche de premier niveau —</option>
+            {parentsPossibles.map((t) => (
+              <option key={t.id} value={t.id}>{t.libelle}</option>
+            ))}
+          </Select>
         </Field>
         <Field label="Affectée à">
           <Select value={form.affecte_a_id} onChange={(e) => setForm({ ...form, affecte_a_id: e.target.value })}>

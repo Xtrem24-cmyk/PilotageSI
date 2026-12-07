@@ -15,7 +15,8 @@ export interface Me {
 interface AuthState {
   me: Me | null;
   charge: boolean;
-  connexion: (email: string, motDePasse: string) => Promise<void>;
+  connexion: (email: string, motDePasse: string) => Promise<{ statut: "ok" } | { statut: "mfa"; preAuth: string }>;
+  connexionMfa: (preAuth: string, code: string) => Promise<void>;
   deconnexion: () => void;
 }
 
@@ -38,8 +39,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setCharge(false));
   }, []);
 
-  const connexion = useCallback(async (email: string, motDePasse: string) => {
-    const data = await api.post<{ access_token: string }>("/auth/login", { email, mot_de_passe: motDePasse });
+  const connexion = useCallback(async (email: string, motDePasse: string): Promise<{ statut: "ok" } | { statut: "mfa"; preAuth: string }> => {
+    const data = await api.post<{ access_token: string; mfa_requis?: boolean }>("/auth/login", { email, mot_de_passe: motDePasse });
+    if (data.mfa_requis) return { statut: "mfa", preAuth: data.access_token };
+    setToken(data.access_token);
+    const profil = await api.get<Me>("/auth/me");
+    setMe(profil);
+    return { statut: "ok" };
+  }, []);
+
+  const connexionMfa = useCallback(async (preAuth: string, code: string) => {
+    const data = await api.post<{ access_token: string }>("/auth/mfa/verifier", { pre_auth: preAuth, code });
     setToken(data.access_token);
     const profil = await api.get<Me>("/auth/me");
     setMe(profil);
@@ -50,7 +60,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setMe(null);
   }, []);
 
-  return <AuthContext.Provider value={{ me, charge, connexion, deconnexion }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ me, charge, connexion, connexionMfa, deconnexion }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthState {
