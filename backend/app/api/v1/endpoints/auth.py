@@ -89,7 +89,7 @@ async def _cible_mfa(utilisateur_id: int | None, user, db):
     """Résout l'utilisateur cible d'une opération MFA : soi-même, ou autrui avec rôle dsi/rssi."""
     if utilisateur_id is None or utilisateur_id == user.id:
         return user
-    if user.role not in ("dsi", "rssi"):
+    if user.role not in ("admin", "dsi", "rssi"):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Droits insuffisants pour gérer le MFA d'un autre utilisateur")
     cible = await db.get(Utilisateur, utilisateur_id)
     if not cible:

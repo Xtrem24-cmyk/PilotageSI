@@ -62,6 +62,7 @@ async def _user_read(db, u: Utilisateur) -> UtilisateurRead:
     )
     return UtilisateurRead(
         id=u.id, email=u.email, nom=u.nom, prenom=u.prenom, role=u.role, actif=u.actif,
+        otp_actif=u.otp_actif,
         dernier_login=u.dernier_login, si_ids=si_ids,
     )
 
