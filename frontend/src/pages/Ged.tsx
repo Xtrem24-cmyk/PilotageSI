@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { api, downloadFile } from "@/lib/api";
 import type { DocumentGed, DocumentVersion } from "@/lib/types";
@@ -22,6 +22,9 @@ export default function Ged() {
   const [categorieId, setCategorieId] = useState("");
   const [creation, setCreation] = useState(false);
   const [detail, setDetail] = useState<DocumentGed | null>(null);
+  const [ouvertes, setOuvertes] = useState<Record<string, boolean>>({});
+
+  const basculer = (cle: string) => setOuvertes((o) => ({ ...o, [cle]: !o[cle] }));
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -38,6 +41,43 @@ export default function Ged() {
 
   const nomCategorie = (id: number | null) => categories.find((c) => c.id === id)?.nom ?? "—";
 
+  // Arborescence : catégorie → (projet si rattachement) → documents
+  const arbre = useMemo(() => {
+    const parCat = new Map<number | 0, DocumentGed[]>();
+    for (const d of documents ?? []) {
+      const cle = d.categorie_id ?? 0;
+      if (!parCat.has(cle)) parCat.set(cle, []);
+      parCat.get(cle)!.push(d);
+    }
+    return [...parCat.entries()].map(([catId, docs]) => {
+      const nom = catId === 0 ? "Sans catégorie" : nomCategorie(catId);
+      const parProjet = new Map<string, DocumentGed[]>();
+      for (const d of docs) {
+        const cle = d.projet_titre ?? "";
+        if (!parProjet.has(cle)) parProjet.set(cle, []);
+        parProjet.get(cle)!.push(d);
+      }
+      const groupes = [...parProjet.entries()];
+      return { catId, nom, docs, groupes };
+    }).sort((a, b) => a.nom.localeCompare(b.nom));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documents, categories]);
+
+  const feuilles = (docs: DocumentGed[]) => (
+    <div className="space-y-0.5">
+      {docs.map((d) => (
+        <button
+          key={d.id}
+          className="block w-full truncate rounded px-1.5 py-0.5 text-left text-xs text-slate-600 hover:bg-slate-50 hover:text-primary"
+          title={d.titre}
+          onClick={() => setDetail(d)}
+        >
+          📄 {d.titre}
+        </button>
+      ))}
+    </div>
+  );
+
   const colonnes = [
     { key: "titre", header: "Document", render: (d: DocumentGed) => (
       <button className="font-medium text-primary hover:underline" onClick={() => setDetail(d)}>{d.titre}</button>
@@ -45,6 +85,7 @@ export default function Ged() {
     { key: "cat", header: "Catégorie", render: (d: DocumentGed) => <Badge>{nomCategorie(d.categorie_id)}</Badge> },
     { key: "version", header: "Version", render: (d: DocumentGed) => `v${d.version_courante}` },
     { key: "statut", header: "Statut", render: (d: DocumentGed) => <Badge>{libelle(d.statut)}</Badge> },
+    { key: "rattachement", header: "Rattachement", render: (d: DocumentGed) => d.projet_titre ? <span className="text-2xs">📁 {d.projet_titre}</span> : <span className="text-2xs text-slate-300">—</span> },
     { key: "si", header: "SI", render: (d: DocumentGed) => <span className="text-2xs">{d.si_ids.join(", ") || "—"}</span> },
   ];
 
@@ -56,28 +97,81 @@ export default function Ged() {
         actions={<Button onClick={() => setCreation(true)}>+ Nouveau document</Button>}
       />
       <ErrorBanner message={erreur} />
-      <Card className="mb-4">
-        <div className="flex flex-wrap items-end gap-3">
-          <Field label="Recherche plein texte">
-            <Input
-              value={recherche}
-              onChange={(e) => setRecherche(e.target.value)}
-              placeholder="Mot-clé (titre, description, nom de fichier)…"
-              className="w-72"
-            />
-          </Field>
-          <Field label="Catégorie">
-            <Select value={categorieId} onChange={(e) => setCategorieId(e.target.value)} className="w-56">
-              <option value="">Toutes</option>
-              {categories.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
-            </Select>
-          </Field>
-          <span className="pb-2 text-2xs text-slate-400">{documents?.length ?? 0} document(s)</span>
+      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+        <Card title="Arborescence">
+          {arbre.length === 0 && <p className="text-sm text-slate-400">Aucun document.</p>}
+          <div className="space-y-1">
+            {arbre.map((g) => {
+              const cleCat = `cat-${g.catId}`;
+              const ouverteCat = ouvertes[cleCat] ?? false;
+              return (
+                <div key={cleCat}>
+                  <button
+                    className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-sm font-medium hover:bg-slate-50"
+                    onClick={() => basculer(cleCat)}
+                  >
+                    <span className="text-2xs text-slate-400">{ouverteCat ? "▾" : "▸"}</span>
+                    <span>📁 {g.nom}</span>
+                    <span className="ml-auto text-2xs text-slate-400">{g.docs.length}</span>
+                  </button>
+                  {ouverteCat && (
+                    <div className="ml-4 border-l border-slate-200 pl-2">
+                      {g.groupes.map(([projet, docs]) => {
+                        const cleProjet = `${cleCat}::${projet}`;
+                        const aDesGroupes = projet !== "";
+                        const ouverteProjet = ouvertes[cleProjet] ?? (!aDesGroupes);
+                        return (
+                          <div key={cleProjet}>
+                            {aDesGroupes ? (
+                              <>
+                                <button
+                                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs font-medium text-slate-600 hover:bg-slate-50"
+                                  onClick={() => basculer(cleProjet)}
+                                >
+                                  <span className="text-2xs text-slate-400">{ouverteProjet ? "▾" : "▸"}</span>
+                                  <span>📁 {projet}</span>
+                                  <span className="ml-auto text-2xs text-slate-400">{docs.length}</span>
+                                </button>
+                                {ouverteProjet && <div className="ml-3 border-l border-slate-200 pl-2">{feuilles(docs)}</div>}
+                              </>
+                            ) : (
+                              feuilles(docs)
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+        <div>
+          <Card className="mb-4">
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="Recherche plein texte">
+                <Input
+                  value={recherche}
+                  onChange={(e) => setRecherche(e.target.value)}
+                  placeholder="Mot-clé (titre, description, nom de fichier)…"
+                  className="w-72"
+                />
+              </Field>
+              <Field label="Catégorie">
+                <Select value={categorieId} onChange={(e) => setCategorieId(e.target.value)} className="w-56">
+                  <option value="">Toutes</option>
+                  {categories.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+                </Select>
+              </Field>
+              <span className="pb-2 text-2xs text-slate-400">{documents?.length ?? 0} document(s)</span>
+            </div>
+          </Card>
+          <Card>
+            {documents == null ? <Spinner /> : <DataTable columns={colonnes} rows={documents} keyOf={(d) => d.id} />}
+          </Card>
         </div>
-      </Card>
-      <Card>
-        {documents == null ? <Spinner /> : <DataTable columns={colonnes} rows={documents} keyOf={(d) => d.id} />}
-      </Card>
+      </div>
       <FormulaireDocument open={creation} categories={categories} onClose={() => setCreation(false)} onEnregistre={charger} />
       <DetailDocument document={detail} onClose={() => setDetail(null)} onEnregistre={charger} />
     </div>

@@ -1,16 +1,17 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import type { BudgetLigne, DocumentProjet, Projet, Tache, TacheCommentaire, UtilisateurAffectable } from "@/lib/types";
 import { Badge, Button, Card, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
-import { dateFr, euros, libelle } from "@/lib/format";
+import { STATUTS_PROJET, dateFr, euros, libelle } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
 import Gantt from "@/components/Gantt";
 
 export default function ProjetDetail() {
   const { id } = useParams();
   const projetId = Number(id);
+  const navigate = useNavigate();
   const { siActif } = useSis();
   const [projet, setProjet] = useState<Projet | null>(null);
   const [taches, setTaches] = useState<Tache[] | null>(null);
@@ -56,6 +57,26 @@ export default function ProjetDetail() {
 
   const racines = taches.filter((t) => !t.parent_id);
   const enfantsDe = (parentId: number) => taches.filter((t) => t.parent_id === parentId);
+
+  async function changerStatut(statut: string) {
+    if (!projet || statut === projet.statut) return;
+    try {
+      const p = await api.patch<Projet>(`/projets/${projetId}`, { statut });
+      setProjet(p);
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
+  async function supprimerProjet() {
+    if (!projet || !window.confirm(`Supprimer définitivement le projet « ${projet.nom} » ?\nToutes ses tâches, lignes budgétaires et pièces jointes seront supprimées.`)) return;
+    try {
+      await api.del(`/projets/${projetId}`);
+      navigate("/projets");
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
 
   async function supprimerTache(t: Tache) {
     if (!window.confirm(`Supprimer la tâche « ${t.libelle} » ?`)) return;
@@ -115,12 +136,19 @@ export default function ProjetDetail() {
       <PageHeader
         title={projet.nom}
         subtitle={`${projet.code ?? ""} · ${dateFr(projet.date_debut)} → ${dateFr(projet.date_fin)}`}
-        actions={<Link to="/projets" className="text-sm text-primary hover:underline">← Retour au portefeuille</Link>}
+        actions={
+          <div className="flex items-center gap-3">
+            <Button size="sm" variant="danger" onClick={supprimerProjet}>Supprimer le projet</Button>
+            <Link to="/projets" className="text-sm text-primary hover:underline">← Retour au portefeuille</Link>
+          </div>
+        }
       />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <div className="kpi-card">
           <div className="text-xs uppercase text-slate-500">Statut</div>
-          <Badge className="mt-1 bg-blue-100 text-blue-800">{libelle(projet.statut)}</Badge>
+          <Select className="mt-1 w-full text-sm" value={projet.statut} onChange={(e) => changerStatut(e.target.value)}>
+            {STATUTS_PROJET.map((s) => <option key={s} value={s}>{libelle(s)}</option>)}
+          </Select>
         </div>
         <div className="kpi-card">
           <div className="text-xs uppercase text-slate-500">Avancement</div>

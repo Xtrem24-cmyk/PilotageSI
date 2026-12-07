@@ -71,6 +71,10 @@ export default function Conformite() {
       setMessage("Sélectionnez un SI dans la barre latérale pour évaluer.");
       return;
     }
+    if (statut === "") {
+      setMessage("Choisissez d'abord un statut avant la maturité.");
+      return;
+    }
     try {
       await api.put("/conformite/evaluations", {
         exigence_id: exigenceId,
@@ -157,7 +161,7 @@ export default function Conformite() {
                         <Select
                           className="w-40 text-xs"
                           value={ev?.maturite ?? ""}
-                          onChange={(e) => evaluer(ex.id, ev?.statut ?? "non_mis_en_oeuvre", e.target.value === "" ? null : Number(e.target.value))}
+                          onChange={(e) => evaluer(ex.id, ev?.statut ?? "", e.target.value === "" ? null : Number(e.target.value))}
                         >
                           <option value="">— Maturité —</option>
                           {NIVEAUX_MATURITE.map((n, i) => <option key={n} value={i}>{n}</option>)}

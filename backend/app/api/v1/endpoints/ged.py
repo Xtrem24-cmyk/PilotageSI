@@ -21,6 +21,12 @@ router = APIRouter(prefix="/ged", tags=["ged"], dependencies=[Depends(require_ro
 async def _document_read(db, doc: Document) -> DocumentRead:
     data = DocumentRead.model_validate(doc, from_attributes=True)
     data.si_ids = await get_si_ids(db, "document", doc.id)
+    if doc.projet_id:
+        from app.models.projet import Projet
+
+        projet = await db.get(Projet, doc.projet_id)
+        if projet:
+            data.projet_titre = projet.nom
     return data
 
 
