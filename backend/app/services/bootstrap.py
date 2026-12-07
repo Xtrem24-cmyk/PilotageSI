@@ -76,6 +76,7 @@ MIGRATIONS_COLONNES = (
     ("document", "projet_id", "INTEGER REFERENCES projet(id)"),
     ("tache", "affecte_a_id", "INTEGER REFERENCES utilisateur(id)"),
     ("preuve", "document_id", "INTEGER REFERENCES document(id)"),
+    ("budget_ligne", "nature", "TEXT DEFAULT 'investissement'"),
 )
 
 

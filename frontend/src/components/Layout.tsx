@@ -107,6 +107,7 @@ export default function Layout() {
             </div>
           </div>
           <div className="mb-2 text-slate-400">Rôle : <span className="rounded bg-slate-700 px-1.5 py-0.5 font-mono text-slate-200">{me?.role}</span></div>
+          <div className="mb-2 text-2xs text-slate-500">Version : <span className="font-mono">{__APP_VERSION__}</span></div>
           <div className="flex gap-2">
             <button
               className="flex-1 rounded-md bg-slate-700 px-2 py-1.5 text-slate-200 transition hover:bg-slate-600"

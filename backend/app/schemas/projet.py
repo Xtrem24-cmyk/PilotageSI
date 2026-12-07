@@ -141,6 +141,7 @@ class RessourceRead(ORMModel):
 class BudgetLigneCreate(BaseModel):
     libelle: str = Field(max_length=200)
     annee: int | None = None
+    nature: str = Field(default="investissement", pattern="^(investissement|exploitation)$")
     montant_prevu: float = 0
     montant_engage: float = 0
     montant_realise: float = 0
@@ -151,6 +152,7 @@ class BudgetLigneRead(ORMModel):
     projet_id: int
     libelle: str
     annee: int | None
+    nature: str
     montant_prevu: float
     montant_engage: float
     montant_realise: float

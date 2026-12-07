@@ -1,17 +1,16 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import type { BudgetLigne, DocumentProjet, Projet, Tache, TacheCommentaire, UtilisateurAffectable } from "@/lib/types";
 import { Badge, Button, Card, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
-import { STATUTS_PROJET, dateFr, euros, libelle } from "@/lib/format";
+import { PRIORITES, STATUTS_PROJET, dateFr, euros, libelle } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
 import Gantt from "@/components/Gantt";
 
 export default function ProjetDetail() {
   const { id } = useParams();
   const projetId = Number(id);
-  const navigate = useNavigate();
   const { siActif } = useSis();
   const [projet, setProjet] = useState<Projet | null>(null);
   const [taches, setTaches] = useState<Tache[] | null>(null);
@@ -24,6 +23,7 @@ export default function ProjetDetail() {
   const [nouvelleTache, setNouvelleTache] = useState(false);
   const [commentairesTache, setCommentairesTache] = useState<Tache | null>(null);
   const [ligneBudgetOuverte, setLigneBudgetOuverte] = useState(false);
+  const [editionProjet, setEditionProjet] = useState(false);
   const [uploadDoc, setUploadDoc] = useState<{ open: boolean; ligne: BudgetLigne | null }>({ open: false, ligne: null });
 
   const charger = useCallback(() => {
@@ -54,6 +54,9 @@ export default function ProjetDetail() {
   const chargeReelleTotale = taches.reduce((s, t) => s + (t.charge_reelle ?? 0), 0);
   const budgetPrevu = budget.reduce((s, b) => s + b.montant_prevu, 0) || projet.budget_prevu;
   const budgetEngage = budget.reduce((s, b) => s + b.montant_engage, 0) || projet.budget_engage;
+  const prevuInvestissement = budget.filter((b) => b.nature === "investissement").reduce((s, b) => s + b.montant_prevu, 0);
+  const prevuExploitation = budget.filter((b) => b.nature === "exploitation").reduce((s, b) => s + b.montant_prevu, 0);
+  const budgetTri = [...budget].sort((a, b) => (a.annee ?? 0) - (b.annee ?? 0) || a.libelle.localeCompare(b.libelle));
 
   const racines = taches.filter((t) => !t.parent_id);
   const enfantsDe = (parentId: number) => taches.filter((t) => t.parent_id === parentId);
@@ -63,16 +66,6 @@ export default function ProjetDetail() {
     try {
       const p = await api.patch<Projet>(`/projets/${projetId}`, { statut });
       setProjet(p);
-    } catch (e) {
-      setErreur(e instanceof Error ? e.message : "Erreur");
-    }
-  }
-
-  async function supprimerProjet() {
-    if (!projet || !window.confirm(`Supprimer définitivement le projet « ${projet.nom} » ?\nToutes ses tâches, lignes budgétaires et pièces jointes seront supprimées.`)) return;
-    try {
-      await api.del(`/projets/${projetId}`);
-      navigate("/projets");
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Erreur");
     }
@@ -138,7 +131,7 @@ export default function ProjetDetail() {
         subtitle={`${projet.code ?? ""} · ${dateFr(projet.date_debut)} → ${dateFr(projet.date_fin)}`}
         actions={
           <div className="flex items-center gap-3">
-            <Button size="sm" variant="danger" onClick={supprimerProjet}>Supprimer le projet</Button>
+            <Button size="sm" variant="secondary" onClick={() => setEditionProjet(true)}>✎ Modifier</Button>
             <Link to="/projets" className="text-sm text-primary hover:underline">← Retour au portefeuille</Link>
           </div>
         }
@@ -157,6 +150,11 @@ export default function ProjetDetail() {
         <div className="kpi-card">
           <div className="text-xs uppercase text-slate-500">Budget prévu / engagé</div>
           <div className="text-sm font-semibold">{euros(budgetPrevu)} / {euros(budgetEngage)}</div>
+          {(prevuInvestissement > 0 || prevuExploitation > 0) && (
+            <div className="mt-1 text-2xs text-slate-500">
+              Inv. {euros(prevuInvestissement)} · Exp. {euros(prevuExploitation)}
+            </div>
+          )}
         </div>
         <div className="kpi-card">
           <div className="text-xs uppercase text-slate-500">Charge prévue</div>
@@ -218,7 +216,8 @@ export default function ProjetDetail() {
               <thead>
                 <tr className="border-b border-border text-left text-xs uppercase text-slate-500">
                   <th className="px-2 py-2">Ligne</th>
-                  <th className="px-2 py-2">Année</th>
+                  <th className="px-2 py-2">Exercice</th>
+                  <th className="px-2 py-2">Nature</th>
                   <th className="px-2 py-2">Prévu</th>
                   <th className="px-2 py-2">Engagé</th>
                   <th className="px-2 py-2">Réalisé</th>
@@ -226,10 +225,15 @@ export default function ProjetDetail() {
                 </tr>
               </thead>
               <tbody>
-                {budget.map((b) => (
+                {budgetTri.map((b) => (
                   <tr key={b.id} className="border-b border-slate-100">
                     <td className="px-2 py-2">{b.libelle}</td>
                     <td className="px-2 py-2">{b.annee ?? "—"}</td>
+                    <td className="px-2 py-2">
+                      <Badge className={b.nature === "investissement" ? "bg-indigo-100 text-indigo-800" : "bg-emerald-100 text-emerald-800"}>
+                        {b.nature === "investissement" ? "Investissement" : "Exploitation"}
+                      </Badge>
+                    </td>
                     <td className="px-2 py-2">{euros(b.montant_prevu)}</td>
                     <td className="px-2 py-2">{euros(b.montant_engage)}</td>
                     <td className="px-2 py-2">{euros(b.montant_realise)}</td>
@@ -312,7 +316,109 @@ export default function ProjetDetail() {
         tache={commentairesTache}
         onClose={() => setCommentairesTache(null)}
       />
+
+      <FormulaireEditerProjet
+        open={editionProjet}
+        projet={projet}
+        onClose={() => setEditionProjet(false)}
+        onEnregistre={charger}
+      />
     </div>
+  );
+}
+
+function FormulaireEditerProjet({ open, projet, onClose, onEnregistre }: {
+  open: boolean;
+  projet: Projet;
+  onClose: () => void;
+  onEnregistre: () => void;
+}) {
+  const { sis } = useSis();
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [form, setForm] = useState({
+    nom: "", description: "", date_debut: "", date_fin: "", budget_prevu: 0,
+    priorite: "moyenne", statut: "en_cours", si_ids: [] as number[],
+  });
+
+  useEffect(() => {
+    if (open && projet) {
+      setForm({
+        nom: projet.nom,
+        description: projet.description ?? "",
+        date_debut: projet.date_debut ?? "",
+        date_fin: projet.date_fin ?? "",
+        budget_prevu: projet.budget_prevu,
+        priorite: projet.priorite,
+        statut: projet.statut,
+        si_ids: projet.si_ids ?? [],
+      });
+      setErreur(null);
+    }
+  }, [open, projet]);
+
+  async function soumettre(e: FormEvent) {
+    e.preventDefault();
+    setErreur(null);
+    try {
+      await api.patch(`/projets/${projet.id}`, {
+        ...form,
+        description: form.description || null,
+        date_debut: form.date_debut || null,
+        date_fin: form.date_fin || null,
+      });
+      onEnregistre();
+      onClose();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  return (
+    <Modal open={open} title="Modifier le projet" onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      <form onSubmit={soumettre} className="space-y-3">
+        <Field label="Nom du projet">
+          <Input value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} required maxLength={200} />
+        </Field>
+        <Field label="Description">
+          <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Date de début"><Input type="date" value={form.date_debut} onChange={(e) => setForm({ ...form, date_debut: e.target.value })} /></Field>
+          <Field label="Date de fin"><Input type="date" value={form.date_fin} onChange={(e) => setForm({ ...form, date_fin: e.target.value })} /></Field>
+          <Field label="Budget prévu (€)"><Input type="number" min={0} step={100} value={form.budget_prevu} onChange={(e) => setForm({ ...form, budget_prevu: Number(e.target.value) })} /></Field>
+          <Field label="Priorité">
+            <Select value={form.priorite} onChange={(e) => setForm({ ...form, priorite: e.target.value })}>
+              {PRIORITES.map((p) => <option key={p} value={p}>{libelle(p)}</option>)}
+            </Select>
+          </Field>
+          <Field label="Statut">
+            <Select value={form.statut} onChange={(e) => setForm({ ...form, statut: e.target.value })}>
+              {STATUTS_PROJET.map((s) => <option key={s} value={s}>{libelle(s)}</option>)}
+            </Select>
+          </Field>
+        </div>
+        <Field label="SI concernés">
+          <div className="flex flex-wrap gap-3 rounded-md border border-border p-2">
+            {sis.map((s) => (
+              <label key={s.id} className="flex items-center gap-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={form.si_ids.includes(s.id)}
+                  onChange={(e) => setForm({ ...form, si_ids: e.target.checked ? [...form.si_ids, s.id] : form.si_ids.filter((i) => i !== s.id) })}
+                />
+                {s.nom}
+              </label>
+            ))}
+          </div>
+        </Field>
+        <p className="text-2xs text-slate-400">Un projet n'est pas supprimable : pour l'abandonner, utilisez le statut « annulé ».</p>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
+          <Button type="submit">Enregistrer</Button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -420,11 +526,11 @@ function FormulaireLigneBudget({ open, projetId, onClose, onEnregistre }: {
   onEnregistre: () => void;
 }) {
   const [erreur, setErreur] = useState<string | null>(null);
-  const [form, setForm] = useState({ libelle: "", annee: new Date().getFullYear(), montant_prevu: 0, montant_engage: 0, montant_realise: 0 });
+  const [form, setForm] = useState({ libelle: "", annee: new Date().getFullYear(), nature: "investissement", montant_prevu: 0, montant_engage: 0, montant_realise: 0 });
 
   useEffect(() => {
     if (open) {
-      setForm({ libelle: "", annee: new Date().getFullYear(), montant_prevu: 0, montant_engage: 0, montant_realise: 0 });
+      setForm({ libelle: "", annee: new Date().getFullYear(), nature: "investissement", montant_prevu: 0, montant_engage: 0, montant_realise: 0 });
       setErreur(null);
     }
   }, [open]);
@@ -449,7 +555,13 @@ function FormulaireLigneBudget({ open, projetId, onClose, onEnregistre }: {
           <Input value={form.libelle} onChange={(e) => setForm({ ...form, libelle: e.target.value })} required maxLength={200} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Année"><Input type="number" min={2000} max={2100} value={form.annee} onChange={(e) => setForm({ ...form, annee: Number(e.target.value) })} /></Field>
+          <Field label="Exercice"><Input type="number" min={2000} max={2100} value={form.annee} onChange={(e) => setForm({ ...form, annee: Number(e.target.value) })} /></Field>
+          <Field label="Nature">
+            <Select value={form.nature} onChange={(e) => setForm({ ...form, nature: e.target.value })}>
+              <option value="investissement">Investissement</option>
+              <option value="exploitation">Exploitation</option>
+            </Select>
+          </Field>
           <Field label="Montant prévu (€)"><Input type="number" min={0} step={0.01} value={form.montant_prevu} onChange={(e) => setForm({ ...form, montant_prevu: Number(e.target.value) })} /></Field>
           <Field label="Montant engagé (€)"><Input type="number" min={0} step={0.01} value={form.montant_engage} onChange={(e) => setForm({ ...form, montant_engage: Number(e.target.value) })} /></Field>
           <Field label="Montant réalisé (€)"><Input type="number" min={0} step={0.01} value={form.montant_realise} onChange={(e) => setForm({ ...form, montant_realise: Number(e.target.value) })} /></Field>
