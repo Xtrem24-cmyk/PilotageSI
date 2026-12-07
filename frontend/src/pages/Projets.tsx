@@ -22,6 +22,7 @@ export default function Projets() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [statut, setStatut] = useState("");
   const [creation, setCreation] = useState(false);
+  const [edition, setEdition] = useState<Projet | null>(null);
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -48,7 +49,24 @@ export default function Projets() {
     ) },
     { key: "dates", header: "Période", render: (p: Projet) => <span className="text-2xs">{dateFr(p.date_debut)} → {dateFr(p.date_fin)}</span> },
     { key: "budget", header: "Budget prévu", render: (p: Projet) => euros(p.budget_prevu) },
+    { key: "actions", header: "", render: (p: Projet) => (
+      <div className="flex justify-end gap-1">
+        <Button size="sm" variant="ghost" title="Modifier" onClick={() => setEdition(p)}>✎</Button>
+        <Button size="sm" variant="ghost" title="Supprimer" onClick={() => supprimerProjet(p)}>✕</Button>
+      </div>
+    ) },
   ];
+
+  async function supprimerProjet(p: Projet) {
+    if (!window.confirm(`Supprimer le projet « ${p.nom} » ?\nToutes ses tâches, lignes budgétaires et pièces jointes seront supprimées.`)) return;
+    try {
+      await api.del(`/projets/${p.id}`);
+      if (edition?.id === p.id) setEdition(null);
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
 
   return (
     <div>
@@ -78,11 +96,12 @@ export default function Projets() {
         {projets == null ? <Spinner /> : <DataTable columns={colonnes} rows={projets} keyOf={(p) => p.id} />}
       </Card>
       <FormulaireProjet open={creation} onClose={() => setCreation(false)} onEnregistre={charger} />
+      <FormulaireProjet open={edition != null} initial={edition} onClose={() => setEdition(null)} onEnregistre={charger} />
     </div>
   );
 }
 
-function FormulaireProjet({ open, onClose, onEnregistre }: { open: boolean; onClose: () => void; onEnregistre: () => void }) {
+function FormulaireProjet({ open, initial, onClose, onEnregistre }: { open: boolean; initial?: Projet | null; onClose: () => void; onEnregistre: () => void }) {
   const { sis, siActif } = useSis();
   const [erreur, setErreur] = useState<string | null>(null);
   const [form, setForm] = useState({
@@ -92,16 +111,32 @@ function FormulaireProjet({ open, onClose, onEnregistre }: { open: boolean; onCl
 
   useEffect(() => {
     if (open) {
-      setForm({ nom: "", description: "", date_debut: "", date_fin: "", budget_prevu: 0, priorite: "moyenne", statut: "en_cours", avancement: 0, si_ids: siActif ? [siActif] : [] });
+      setForm(initial ? {
+        nom: initial.nom,
+        description: initial.description ?? "",
+        date_debut: initial.date_debut ?? "",
+        date_fin: initial.date_fin ?? "",
+        budget_prevu: initial.budget_prevu,
+        priorite: initial.priorite,
+        statut: initial.statut,
+        avancement: initial.avancement,
+        si_ids: initial.si_ids ?? [],
+      } : { nom: "", description: "", date_debut: "", date_fin: "", budget_prevu: 0, priorite: "moyenne", statut: "en_cours", avancement: 0, si_ids: siActif ? [siActif] : [] });
       setErreur(null);
     }
-  }, [open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initial]);
 
   async function soumettre(e: FormEvent) {
     e.preventDefault();
     setErreur(null);
+    const payload = { ...form, description: form.description || null, date_debut: form.date_debut || null, date_fin: form.date_fin || null };
     try {
-      await api.post("/projets", { ...form, description: form.description || null, date_debut: form.date_debut || null, date_fin: form.date_fin || null });
+      if (initial) {
+        await api.patch(`/projets/${initial.id}`, payload);
+      } else {
+        await api.post("/projets", payload);
+      }
       onEnregistre();
       onClose();
     } catch (err) {
@@ -110,7 +145,7 @@ function FormulaireProjet({ open, onClose, onEnregistre }: { open: boolean; onCl
   }
 
   return (
-    <Modal open={open} title="Nouveau projet" onClose={onClose}>
+    <Modal open={open} title={initial ? "Modifier le projet" : "Nouveau projet"} onClose={onClose}>
       <ErrorBanner message={erreur} />
       <form onSubmit={soumettre} className="space-y-3">
         <Field label="Nom du projet">
@@ -128,6 +163,12 @@ function FormulaireProjet({ open, onClose, onEnregistre }: { open: boolean; onCl
               {PRIORITES.map((p) => <option key={p} value={p}>{libelle(p)}</option>)}
             </Select>
           </Field>
+          <Field label="Statut">
+            <Select value={form.statut} onChange={(e) => setForm({ ...form, statut: e.target.value })}>
+              {STATUTS_PROJET.map((s) => <option key={s} value={s}>{libelle(s)}</option>)}
+            </Select>
+          </Field>
+          <Field label="Avancement (%)"><Input type="number" min={0} max={100} value={form.avancement} onChange={(e) => setForm({ ...form, avancement: Number(e.target.value) })} /></Field>
         </div>
         <Field label="SI concernés">
           <div className="flex flex-wrap gap-3 rounded-md border border-border p-2">
@@ -145,7 +186,7 @@ function FormulaireProjet({ open, onClose, onEnregistre }: { open: boolean; onCl
         </Field>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
-          <Button type="submit">Créer</Button>
+          <Button type="submit">{initial ? "Enregistrer" : "Créer"}</Button>
         </div>
       </form>
     </Modal>

@@ -165,6 +165,8 @@ export interface DocumentGed {
   categorie_id: number | null;
   statut: string;
   version_courante: number;
+  projet_id: number | null;
+  projet_titre: string | null;
   si_ids: number[];
 }
 

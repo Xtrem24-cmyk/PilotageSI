@@ -84,10 +84,14 @@ export default function Has() {
 
   const ref = refs.find((r) => r.id === refChoisi) ?? null;
   const tauxCourant = siActif != null ? taux.find((t) => t.si_id === siActif) ?? null : null;
+  // Deux maps séparées : les ids de critere_has et sous_critere_has proviennent de
+  // tables distinctes et se chevauchent — une map commune provoquait l'affichage du
+  // statut d'un sous-critère sur le critère portant le même id (et inversement).
   const evalParCritere = new Map<number, EvalHas>();
+  const evalParSousCritere = new Map<number, EvalHas>();
   for (const e of evaluations) {
     if (e.critere_id) evalParCritere.set(e.critere_id, e);
-    if (e.sous_critere_id) evalParCritere.set(e.sous_critere_id, e);
+    if (e.sous_critere_id) evalParSousCritere.set(e.sous_critere_id, e);
   }
 
   return (
@@ -154,7 +158,7 @@ export default function Has() {
                       {cr.sous_criteres.length > 0 && (
                         <div className="mt-2 space-y-1.5 border-l-2 border-slate-100 pl-3">
                           {cr.sous_criteres.map((sc) => {
-                            const evSc = evalParCritere.get(sc.id);
+                            const evSc = evalParSousCritere.get(sc.id);
                             return (
                               <div key={sc.id}>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
