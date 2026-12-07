@@ -120,6 +120,7 @@ class BudgetLigne(Base):
     projet_id: Mapped[int] = mapped_column(ForeignKey("projet.id", ondelete="CASCADE"), index=True)
     libelle: Mapped[str] = mapped_column(String(200))
     annee: Mapped[int | None] = mapped_column(Integer)
+    nature: Mapped[str] = mapped_column(String(20), default="investissement", server_default="investissement")
     montant_prevu: Mapped[float] = mapped_column(Float, default=0, server_default="0")
     montant_engage: Mapped[float] = mapped_column(Float, default=0, server_default="0")
     montant_realise: Mapped[float] = mapped_column(Float, default=0, server_default="0")

@@ -284,3 +284,40 @@ def test_filtre_si_actif_documentation(client, auth_headers):
     noms = {p["nom"] for p in client.get("/api/v1/projets?si_id=1", headers=auth_headers).json()}
     assert "Projet Vihiers" in noms
     assert "Projet mutualise" not in noms
+
+
+def test_budget_nature_et_pas_de_suppression_projet(client, auth_headers):
+    """Nature exploitation/investissement sur les lignes budgétaires (exercice = année) ;
+    les projets ne sont pas supprimables, ils passent en statut « annulé »."""
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet budget nature"})
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+
+    r = client.post(
+        f"/api/v1/projets/{pid}/budget",
+        headers=auth_headers,
+        json={"libelle": "Serveurs", "annee": 2026, "nature": "investissement", "montant_prevu": 30000},
+    )
+    assert r.status_code == 201, r.text
+    assert r.json()["nature"] == "investissement"
+
+    r = client.post(
+        f"/api/v1/projets/{pid}/budget",
+        headers=auth_headers,
+        json={"libelle": "Licences", "annee": 2026, "nature": "exploitation", "montant_prevu": 5000},
+    )
+    assert r.status_code == 201
+    assert r.json()["nature"] == "exploitation"
+
+    # Nature invalide refusée
+    r = client.post(f"/api/v1/projets/{pid}/budget", headers=auth_headers, json={"libelle": "X", "nature": "autre"})
+    assert r.status_code == 422
+
+    # Un projet n'est pas supprimable : DELETE refusé
+    r = client.delete(f"/api/v1/projets/{pid}", headers=auth_headers)
+    assert r.status_code == 405
+
+    # Un projet abandonné passe en « annulé »
+    r = client.patch(f"/api/v1/projets/{pid}", headers=auth_headers, json={"statut": "annule"})
+    assert r.status_code == 200
+    assert r.json()["statut"] == "annule"

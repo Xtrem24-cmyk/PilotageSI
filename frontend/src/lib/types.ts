@@ -40,6 +40,7 @@ export interface BudgetLigne {
   projet_id: number;
   libelle: string;
   annee: number | null;
+  nature: string;
   montant_prevu: number;
   montant_engage: number;
   montant_realise: number;

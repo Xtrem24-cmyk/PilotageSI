@@ -120,13 +120,9 @@ async def modifier_projet(projet_id: int, payload: ProjetUpdate, db: DbDep, user
     return await _projet_read(db, projet)
 
 
-@router.delete("/{projet_id}", status_code=204)
-async def supprimer_projet(projet_id: int, db: DbDep, user: UserDep):
-    projet = await db.get(Projet, projet_id)
-    if not projet:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Projet introuvable")
-    await db.delete(projet)
-    await log_audit(db, user.id, "DELETE", "projet", projet_id, {"nom": projet.nom}, None)
+# Les projets ne sont pas supprimables : un projet abandonné passe en statut « annulé »
+# (PATCH /projets/{id} {"statut": "annule"}), afin de préserver l'historique budgétaire
+# et les documents rattachés dans la GED.
 
 
 async def _tache_read(db, tache: Tache) -> TacheRead:

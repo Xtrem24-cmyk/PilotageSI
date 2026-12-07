@@ -51,22 +51,10 @@ export default function Projets() {
     { key: "budget", header: "Budget prévu", render: (p: Projet) => euros(p.budget_prevu) },
     { key: "actions", header: "", render: (p: Projet) => (
       <div className="flex justify-end gap-1">
-        <Button size="sm" variant="ghost" title="Modifier" onClick={() => setEdition(p)}>✎</Button>
-        <Button size="sm" variant="ghost" title="Supprimer" onClick={() => supprimerProjet(p)}>✕</Button>
+        <Button size="sm" variant="ghost" title="Modifier / renommer" onClick={() => setEdition(p)}>✎</Button>
       </div>
     ) },
   ];
-
-  async function supprimerProjet(p: Projet) {
-    if (!window.confirm(`Supprimer le projet « ${p.nom} » ?\nToutes ses tâches, lignes budgétaires et pièces jointes seront supprimées.`)) return;
-    try {
-      await api.del(`/projets/${p.id}`);
-      if (edition?.id === p.id) setEdition(null);
-      charger();
-    } catch (e) {
-      setErreur(e instanceof Error ? e.message : "Erreur");
-    }
-  }
 
   return (
     <div>
@@ -97,6 +85,7 @@ export default function Projets() {
       </Card>
       <FormulaireProjet open={creation} onClose={() => setCreation(false)} onEnregistre={charger} />
       <FormulaireProjet open={edition != null} initial={edition} onClose={() => setEdition(null)} onEnregistre={charger} />
+      {/* Les projets ne sont pas supprimables : utiliser le statut « annulé » */}
     </div>
   );
 }
