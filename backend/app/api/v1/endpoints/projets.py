@@ -170,7 +170,22 @@ async def modifier_tache(tache_id: int, payload: TacheUpdate, db: DbDep, user: U
     tache = await db.get(Tache, tache_id)
     if not tache:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Tâche introuvable")
-    for champ, valeur in payload.model_dump(exclude_unset=True).items():
+    donnees = payload.model_dump(exclude_unset=True)
+    if "parent_id" in donnees:
+        nouveau_parent = donnees["parent_id"]
+        if nouveau_parent is not None:
+            if nouveau_parent == tache.id:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Une tâche ne peut pas être sa propre parente")
+            parent = await db.get(Tache, nouveau_parent)
+            if not parent or parent.projet_id != tache.projet_id:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "La tâche parente doit appartenir au même projet")
+            # Interdit de créer une boucle (déplacer la tâche sous l'une de ses descendantes)
+            curseur = parent
+            while curseur is not None:
+                if curseur.id == tache.id:
+                    raise HTTPException(status.HTTP_400_BAD_REQUEST, "Déplacement impossible : la cible est une descendante de la tâche")
+                curseur = await db.get(Tache, curseur.parent_id) if curseur.parent_id else None
+    for champ, valeur in donnees.items():
         setattr(tache, champ, valeur)
     await _recalcul_avancement(db, tache.projet_id)
     await log_audit(db, user.id, "UPDATE", "tache", tache.id, None, None)

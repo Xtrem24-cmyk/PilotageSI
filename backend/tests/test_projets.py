@@ -321,3 +321,34 @@ def test_budget_nature_et_pas_de_suppression_projet(client, auth_headers):
     r = client.patch(f"/api/v1/projets/{pid}", headers=auth_headers, json={"statut": "annule"})
     assert r.status_code == 200
     assert r.json()["statut"] == "annule"
+
+
+def test_changement_parent_tache(client, auth_headers):
+    """La tâche « père » d'une étape peut être changée (même projet, sans boucle, retour à la racine)."""
+    r = client.post("/api/v1/projets", headers=auth_headers, json={"nom": "Projet deplacement"})
+    assert r.status_code == 201, r.text
+    pid = r.json()["id"]
+
+    ids = {}
+    for libelle, parent in (("A", None), ("B", None), ("C", "B")):
+        r = client.post(
+            f"/api/v1/projets/{pid}/taches",
+            headers=auth_headers,
+            json={"projet_id": pid, "libelle": libelle, **({"parent_id": ids[parent]} if parent else {})},
+        )
+        assert r.status_code == 201, r.text
+        ids[libelle] = r.json()["id"]
+
+    # B devient enfant de A
+    r = client.patch(f"/api/v1/projets/taches/{ids['B']}", headers=auth_headers, json={"parent_id": ids["A"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["parent_id"] == ids["A"]
+
+    # Boucle refusée : déplacer A sous C (descendante de A)
+    r = client.patch(f"/api/v1/projets/taches/{ids['A']}", headers=auth_headers, json={"parent_id": ids["C"]})
+    assert r.status_code == 400
+
+    # Repasser B à la racine
+    r = client.patch(f"/api/v1/projets/taches/{ids['B']}", headers=auth_headers, json={"parent_id": None})
+    assert r.status_code == 200
+    assert r.json()["parent_id"] is None

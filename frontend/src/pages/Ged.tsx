@@ -23,8 +23,17 @@ export default function Ged() {
   const [creation, setCreation] = useState(false);
   const [detail, setDetail] = useState<DocumentGed | null>(null);
   const [ouvertes, setOuvertes] = useState<Record<string, boolean>>({});
+  const [dossier, setDossier] = useState<{ catId: number | 0; projet: string | null } | null>(null);
 
   const basculer = (cle: string) => setOuvertes((o) => ({ ...o, [cle]: !o[cle] }));
+
+  function selectionnerCategorie(catId: number | 0) {
+    setDossier((d) => (d && d.catId === catId && d.projet == null ? null : { catId, projet: null }));
+  }
+
+  function selectionnerProjet(catId: number | 0, projet: string) {
+    setDossier((d) => (d && d.catId === catId && d.projet === projet ? null : { catId, projet }));
+  }
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -63,6 +72,13 @@ export default function Ged() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [documents, categories]);
 
+  // Liste de droite filtrée par le dossier sélectionné dans l'arborescence
+  const documentsAffiches = dossier
+    ? (documents ?? []).filter(
+        (d) => (d.categorie_id ?? 0) === dossier.catId && (dossier.projet == null || d.projet_titre === dossier.projet),
+      )
+    : documents;
+
   const feuilles = (docs: DocumentGed[]) => (
     <div className="space-y-0.5">
       {docs.map((d) => (
@@ -99,6 +115,16 @@ export default function Ged() {
       <ErrorBanner message={erreur} />
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
         <Card title="Arborescence">
+          <button
+            className={`mb-1 flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-sm font-medium hover:bg-slate-50 ${dossier == null ? "bg-primary/10" : ""}`}
+            onClick={() => {
+              setDossier(null);
+              setCategorieId("");
+              setRecherche("");
+            }}
+          >
+            🗂 Tous les documents
+          </button>
           {arbre.length === 0 && <p className="text-sm text-slate-400">Aucun document.</p>}
           <div className="space-y-1">
             {arbre.map((g) => {
@@ -107,8 +133,11 @@ export default function Ged() {
               return (
                 <div key={cleCat}>
                   <button
-                    className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-sm font-medium hover:bg-slate-50"
-                    onClick={() => basculer(cleCat)}
+                    className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-sm font-medium hover:bg-slate-50 ${dossier?.catId === g.catId && dossier?.projet == null ? "bg-primary/10" : ""}`}
+                    onClick={() => {
+                      basculer(cleCat);
+                      selectionnerCategorie(g.catId);
+                    }}
                   >
                     <span className="text-2xs text-slate-400">{ouverteCat ? "▾" : "▸"}</span>
                     <span>📁 {g.nom}</span>
@@ -125,8 +154,11 @@ export default function Ged() {
                             {aDesGroupes ? (
                               <>
                                 <button
-                                  className="flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs font-medium text-slate-600 hover:bg-slate-50"
-                                  onClick={() => basculer(cleProjet)}
+                                  className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs font-medium text-slate-600 hover:bg-slate-50 ${dossier?.catId === g.catId && dossier?.projet === projet ? "bg-primary/10" : ""}`}
+                                  onClick={() => {
+                                    basculer(cleProjet);
+                                    selectionnerProjet(g.catId, projet);
+                                  }}
                                 >
                                   <span className="text-2xs text-slate-400">{ouverteProjet ? "▾" : "▸"}</span>
                                   <span>📁 {projet}</span>
@@ -148,6 +180,14 @@ export default function Ged() {
           </div>
         </Card>
         <div>
+          {dossier && (
+            <div className="mb-2 flex items-center gap-2 text-sm">
+              <span className="rounded-md border border-border bg-slate-50 px-2 py-1">
+                📁 {dossier.projet != null ? dossier.projet : (dossier.catId === 0 ? "Sans catégorie" : nomCategorie(dossier.catId))}
+              </span>
+              <button className="text-2xs text-slate-400 hover:text-primary" onClick={() => setDossier(null)}>✕ Retirer le filtre</button>
+            </div>
+          )}
           <Card className="mb-4">
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Recherche plein texte">
@@ -164,11 +204,11 @@ export default function Ged() {
                   {categories.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
                 </Select>
               </Field>
-              <span className="pb-2 text-2xs text-slate-400">{documents?.length ?? 0} document(s)</span>
+              <span className="pb-2 text-2xs text-slate-400">{documentsAffiches?.length ?? 0} document(s)</span>
             </div>
           </Card>
           <Card>
-            {documents == null ? <Spinner /> : <DataTable columns={colonnes} rows={documents} keyOf={(d) => d.id} />}
+            {documentsAffiches == null ? <Spinner /> : <DataTable columns={colonnes} rows={documentsAffiches} keyOf={(d) => d.id} />}
           </Card>
         </div>
       </div>

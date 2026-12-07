@@ -37,6 +37,7 @@ export default function Admin() {
   const [reinitUtilisateur, setReinitUtilisateur] = useState<Utilisateur | null>(null);
   const [editionSi, setEditionSi] = useState<SI | null>(null);
   const [editionUtilisateur, setEditionUtilisateur] = useState<Utilisateur | null>(null);
+  const [mfaUtilisateur, setMfaUtilisateur] = useState<Utilisateur | null>(null);
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -66,6 +67,18 @@ export default function Admin() {
   async function basculerUtilisateur(u: Utilisateur) {
     try {
       await api.patch(`/utilisateurs/${u.id}`, { actif: !u.actif });
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
+  async function desactiverMfa(u: Utilisateur) {
+    setMessage(null);
+    if (!window.confirm(`Désactiver le MFA de « ${u.email} » ?`)) return;
+    try {
+      await api.post(`/auth/mfa/desactiver/${u.id}`);
+      setMessage("MFA désactivé.");
       charger();
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Erreur");
@@ -148,6 +161,12 @@ export default function Admin() {
                   {u.actif ? "Désactiver" : "Activer"}
                 </Button>
               ) },
+              { key: "mfa", header: "MFA", render: (u: Utilisateur) => u.otp_actif
+                ? <Badge className="bg-green-100 text-green-800">Actif</Badge>
+                : <span className="text-2xs text-slate-300">—</span> },
+              { key: "mfaAction", header: "MFA", render: (u: Utilisateur) => u.otp_actif
+                ? <Button size="sm" variant="secondary" onClick={() => desactiverMfa(u)}>Désactiver</Button>
+                : <Button size="sm" variant="secondary" onClick={() => setMfaUtilisateur(u)}>Activer</Button> },
               { key: "mdp", header: "Mot de passe", render: (u: Utilisateur) => (
                 <Button size="sm" variant="secondary" onClick={() => setReinitUtilisateur(u)}>
                   Réinitialiser
@@ -221,6 +240,7 @@ export default function Admin() {
         onEnregistre={charger}
       />
       <ModaleReinitialisation utilisateur={reinitUtilisateur} onClose={() => setReinitUtilisateur(null)} />
+      <ModaleMfa utilisateur={mfaUtilisateur} onClose={() => setMfaUtilisateur(null)} onEnregistre={charger} />
     </div>
   );
 }
@@ -391,6 +411,83 @@ function ModaleReinitialisation({ utilisateur, onClose }: { utilisateur: Utilisa
           <Button type="submit">Réinitialiser</Button>
         </div>
       </form>
+    </Modal>
+  );
+}
+
+function ModaleMfa({ utilisateur, onClose, onEnregistre }: {
+  utilisateur: Utilisateur | null;
+  onClose: () => void;
+  onEnregistre: () => void;
+}) {
+  const [secret, setSecret] = useState("");
+  const [otpauthUri, setOtpauthUri] = useState("");
+  const [code, setCode] = useState("");
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+
+  useEffect(() => {
+    if (utilisateur) {
+      setSecret("");
+      setOtpauthUri("");
+      setCode("");
+      setErreur(null);
+      api
+        .post<{ secret: string; otpauth_uri: string }>(`/auth/mfa/activer/${utilisateur.id}`)
+        .then((r) => {
+          setSecret(r.secret);
+          setOtpauthUri(r.otpauth_uri);
+        })
+        .catch((e) => setErreur(e instanceof Error ? e.message : "Erreur"));
+    }
+  }, [utilisateur]);
+
+  async function confirmer(e: FormEvent) {
+    e.preventDefault();
+    if (!utilisateur) return;
+    setErreur(null);
+    setOccupe(true);
+    try {
+      await api.post(`/auth/mfa/confirmer/${utilisateur.id}`, { code: code.trim() });
+      onEnregistre();
+      onClose();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    } finally {
+      setOccupe(false);
+    }
+  }
+
+  return (
+    <Modal open={utilisateur != null} title={`Activer le MFA — ${utilisateur?.email ?? ""}`} onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      {secret && (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">
+            Dans une application d'authentification (Google Authenticator, Aegis, Authy…), ajoutez un compte
+            « Saisie manuelle » et recopiez la clé suivante :
+          </p>
+          <div className="break-all rounded-md border border-border bg-slate-50 p-2 font-mono text-sm">{secret}</div>
+          <p className="text-2xs text-slate-400">URI otpauth : <span className="break-all font-mono">{otpauthUri}</span></p>
+          <form onSubmit={confirmer} className="space-y-3">
+            <Field label="Code à 6 chiffres généré par l'application (confirme l'activation)">
+              <Input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                required
+                inputMode="numeric"
+                maxLength={8}
+                placeholder="123456"
+                className="text-center font-mono tracking-widest"
+              />
+            </Field>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
+              <Button type="submit" disabled={occupe}>{occupe ? "Vérification…" : "Confirmer l'activation"}</Button>
+            </div>
+          </form>
+        </div>
+      )}
     </Modal>
   );
 }

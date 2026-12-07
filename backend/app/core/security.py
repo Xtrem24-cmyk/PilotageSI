@@ -49,6 +49,11 @@ def create_refresh_token(user_id: int) -> str:
     return _create_token(str(user_id), "refresh", timedelta(days=settings.refresh_token_days))
 
 
+def create_mfa_token(user_id: int) -> str:
+    """Jeton provisoire délivré après mot de passe correct, en attente du code OTP (5 min)."""
+    return _create_token(str(user_id), "mfa", timedelta(minutes=5))
+
+
 def decode_token(token: str, expected_type: str) -> int:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])

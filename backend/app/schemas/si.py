@@ -75,6 +75,7 @@ class UtilisateurRead(ORMModel):
     prenom: str | None
     role: str
     actif: bool
+    otp_actif: bool = False
     dernier_login: datetime | None = None
     si_ids: list[int] = []
 
@@ -89,3 +90,13 @@ class TokenOut(BaseModel):
     token_type: str = "bearer"
     role: str
     nom: str
+    mfa_requis: bool = False
+
+
+class MfaVerifIn(BaseModel):
+    pre_auth: str
+    code: str = Field(min_length=6, max_length=8)
+
+
+class MfaCodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=8)
