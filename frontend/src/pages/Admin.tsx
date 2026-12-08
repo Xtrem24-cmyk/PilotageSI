@@ -5,6 +5,7 @@ import type { SI, Utilisateur } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 import { ROLES } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
+import { QRCodeSVG } from "qrcode.react";
 
 interface Journal {
   id: number;
@@ -464,11 +465,18 @@ function ModaleMfa({ utilisateur, onClose, onEnregistre }: {
       {secret && (
         <div className="space-y-3">
           <p className="text-sm text-slate-600">
-            Dans une application d'authentification (Google Authenticator, Aegis, Authy…), ajoutez un compte
-            « Saisie manuelle » et recopiez la clé suivante :
+            Dans une application d'authentification (Google Authenticator, Aegis, Authy…), scannez ce QR code
+            ou saisissez manuellement la clé :
           </p>
-          <div className="break-all rounded-md border border-border bg-slate-50 p-2 font-mono text-sm">{secret}</div>
-          <p className="text-2xs text-slate-400">URI otpauth : <span className="break-all font-mono">{otpauthUri}</span></p>
+          <div className="flex items-center gap-4">
+            <div className="rounded-md border border-border bg-white p-2">
+              <QRCodeSVG value={otpauthUri} size={148} marginSize={0} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="break-all rounded-md border border-border bg-slate-50 p-2 font-mono text-sm">{secret}</div>
+              <p className="mt-1 text-2xs text-slate-400">Clé (Base32) — compte : {utilisateur?.email}</p>
+            </div>
+          </div>
           <form onSubmit={confirmer} className="space-y-3">
             <Field label="Code à 6 chiffres généré par l'application (confirme l'activation)">
               <Input
