@@ -6,6 +6,14 @@ Ouvrez l'application (http://127.0.0.1:8000 en mode production locale, http://lo
 développement). Compte initial : `admin@local` / `ChangeMe!2025` — **changez ce mot de passe
 immédiatement** (menu Administration → Utilisateurs).
 
+### Double authentification (MFA OTP)
+
+Chaque utilisateur peut activer le MFA depuis **Mon mot de passe → Authentification à deux
+facteurs** : un secret TOTP est généré et affiché sous forme de **QR code** à scanner avec une
+application d'authentification (Google Authenticator, Microsoft Authenticator, FreeOTP…). À la
+connexion suivante, un code à 6 chiffres est demandé après le mot de passe. L'activation et la
+désactivation demandent la saisie d'un code valide (voir [securite.md](securite.md)).
+
 Le sélecteur en haut de page choisit le **SI actif** (EHPAD Vihiers, EHPAD Lys-Haut-Layon, SSIAD,
 Direction commune, Plateforme médico-sociale…). Toutes les vues filtrent sur ce périmètre ; une
 donnée peut être mutualisée entre plusieurs SI (champ « SIs rattachés » dans les formulaires).
@@ -22,22 +30,46 @@ ISO 27001, CIS, Manuelle.
 - les actions créées depuis les autres modules (remédiation NIS2, plan d'action HAS, traitement
   d'un risque, constat d'audit) apparaissent automatiquement ici.
 
+### Vue Kanban
+
+Basculez entre **Tableau** et **Kanban** en haut de la vue. En Kanban, les actions sont des cartes
+glisssables-déposables entre les colonnes ; le regroupement est choisissable par **état** (À faire /
+En cours / Terminée / Annulée), par **priorité** ou par **origine**. Déposer une carte dans une
+colonne enregistre immédiatement le changement (par exemple passer une action « À faire » en
+« En cours »).
+
 ## Modules
 
 | Menu | Contenu |
 |---|---|
 | **Tableau de bord DSI** | Projets en cours/en retard, risques critiques, conformité HAS et NIS2 |
 | **Tableau de bord Direction** | Indicateurs synthétiques et KPI graphiques |
-| **Projets** | Portefeuille, fiches projet (budget, ressources, charges), Gantt, tâches, jalons, dépendances. Références `PRJ-AAAA-NNNN`. Un projet dont la date de fin est dépassée passe automatiquement « En retard » |
-| **Conformité (NIS2)** | Référentiels NIS2, ISO 27001, HDS, ANSSI, CIS Controls. Évaluation par mesure (Applicable, Mis en œuvre, Partiellement, Non mis en œuvre, Non applicable), niveaux de maturité 0 à 5, gap analysis et plan de remédiation |
-| **Certification HAS** | Référentiel (chapitres, critères, sous-critères), évaluations Conforme / Partiellement conforme / Non conforme / Non évalué, plans d'actions, preuves, taux de conformité |
-| **Risques** | Registre (impact × vraisemblance = criticité), scénarios brut/net, matrice heatmap, liste des risques critiques, plans de traitement liés aux actions |
-| **GED** | Documents catégorisés (HAS, NIS2, Projets, Cartographie, Procédures, Contrats, Audits, Preuves), versionning complet (auteur, date), recherche plein texte, téléchargement, archivage |
-| **Preuves** | Pièces rattachables simultanément à un projet, un critère HAS, une mesure NIS2, un risque ou un audit (relations N:N), fichier + SHA-256 |
+| **Projets** | Portefeuille, fiches projet (budget exploitation/investissement par exercice, ressources, charges), Gantt, tâches avec sous-étapes hiérarchiques, affectation à un utilisateur, commentaires, jalons, dépendances, pièces jointes intégrées à la GED. Références `PRJ-AAAA-NNNN`. Un projet dont la date de fin est dépassée passe automatiquement « En retard » ; un projet n'est jamais supprimé mais passe au statut **« Annulé »** (traçabilité conservée). Vue **Kanban** par statut ou priorité |
+| **Conformité (NIS2)** | Référentiels NIS2, ISO 27001, HDS, ANSSI, CIS Controls. Évaluation par mesure (Applicable, Mis en œuvre, Partiellement, Non mis en œuvre, Non applicable), niveaux de maturité 0 à 5, gap analysis et plan de remédiation, preuves et actions rattachées |
+| **Certification HAS** | Référentiel (chapitres, critères, sous-critères), évaluations Conforme / Partiellement conforme / Non conforme / Non évalué, plans d'actions, preuves. Taux de conformité calculé « conforme + 0,5 × partiellement / évalués » avec code couleur : **vert ≥ 75 %**, **jaune ≥ 50 %**, **rouge < 50 %** (KPI global et taux par chapitre) |
+| **Risques** | Registre (impact × vraisemblance = criticité), scénarios brut/net consultables dans la fiche du risque, matrice heatmap, liste des risques critiques. Chaque risque déclenche des **actions d'atténuation** et des **preuves** (depuis sa fiche, avec pièces jointes vers la GED) ; les rattachements SI sont gérables dans la fiche |
+| **RGPD** | Registre des traitements : **AIPD** (analyse d'impact) avec risques propres et **mesures de protection** issues d'un catalogue de 19 mesures CNIL/ANSSI (ou saisie libre ; statuts prévue / en cours / mise en œuvre / non retenue), documents GED liés à l'AIPD ; **autorisations spécifiques** (IA, accès répertoires, serveurs…) avec workflow d'approbation par étapes ; **chartes** informatiques avec suivi des acceptations |
+| **GED** | Documents catégorisés (HAS, NIS2, Projets, Cartographie, Procédures, Contrats, Audits, Preuves), versionning complet (auteur, date), recherche plein texte, téléchargement, archivage. La sélection d'un **dossier** dans la colonne de gauche filtre immédiatement la liste des fichiers à droite |
+| **Preuves** | Pièces rattachables simultanément à un projet, un critère HAS, une mesure NIS2, un risque, un AIPD ou un audit (relations N:N), fichier + SHA-256. Colonne **Origine** (premier rattachement) avec filtre et recherche ; toutes les colonnes sont **triables** par clic sur l'en-tête |
 | **Cartographie** | Applications, équipements (serveur, switch, firewall, poste, VPN) et flux (source, destination, protocole, port) — vue graphique interactive |
 | **Cartographie fournisseurs** | Fournisseurs/prestataires (hébergeur, éditeur, intégrateur, télécom…) avec contacts, pays d'hébergement des données (RGPD), contrats/licences/maintenances (échéances, coût annuel, tacite reconduction, alertes à 90 jours), PAS (plan de sécurisation : statut, date, prochaine révision), pièces jointes intégrées à la GED |
 | **Audits** | Audits internes/externes, constats (point fort, écart, remarque), constats convertibles en actions |
 | **Administration** | Utilisateurs et rôles (admin, dsi, rssi, direction, auditeur, utilisateur), périmètre SI de chaque compte, SIs, journal d'audit, sauvegardes |
+
+## Conformité RGPD
+
+Le menu **RGPD** regroupe la gestion de la conformité protection des données :
+
+- **AIPD** (analyses d'impact) : chaque AIPD porte ses risques propres et sa carte
+  **« Mesures de protection »**. Les mesures peuvent être choisies dans un **catalogue de
+  19 mesures issues des référentiels CNIL et ANSSI** (minimisation, durées de conservation,
+  journalisation, chiffrement, cloisonnement…) ou saisies librement ; leur statut évolue
+  (Prévue / En cours / Mise en œuvre / Non retenue). Les documents justificatifs sont liés
+  depuis la GED directement dans la fiche AIPD ;
+- **Autorisations spécifiques** : demandes d'autorisation pour l'IA, les accès répertoires,
+  les serveurs, etc., avec un **workflow d'approbation par étapes** (demandeur, validateurs,
+  décision) ;
+- **Chartes** : chartes informatiques avec suivi des acceptations par utilisateur.
 
 ## Exports
 
@@ -73,10 +105,10 @@ Un compte peut être limité à certains SI : il ne voit alors que les données 
 
 ```bash
 # Backend
-cd backend && python -m pytest tests/ -v          # 22 tests
+cd backend && python -m pytest tests/ -v          # 52 tests
 
 # Frontend
-cd frontend && npm run test                       # 20 tests
+cd frontend && npm run test                       # 24 tests
 npm run build                                     # vérification TypeScript + build
 
 # CI

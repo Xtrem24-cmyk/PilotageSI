@@ -12,6 +12,7 @@ responsabilités qui restent à la charge de l'exploitant (poste local ou serveu
 | Changement de mot de passe | `POST /api/v1/auth/change-password` — corps **JSON uniquement** (l'ancien passage en paramètres d'URL, qui aurait exposé les mots de passe dans les journaux, a été supprimé). Vérification du mot de passe actuel, refus de la réutilisation immédiate |
 | Réinitialisation par l'admin | `PATCH /api/v1/utilisateurs/{id}` avec `mot_de_passe` — réservé au rôle `admin`, hashé immédiatement |
 | Anti brute-force | Verrouillage après N échecs de connexion sur une fenêtre glissante (HTTP 429), échecs journalisés |
+| MFA TOTP (OTP) | **Authentification à deux facteurs optionnelle par utilisateur** : secret TOTP (RFC 6238) généré côté serveur, activation/désactivation exigeant un code valide. QR code affiché à l'activation — encodeur ISO 18004 **interne** (aucune dépendance front externe). Le code à 6 chiffres est demandé après le mot de passe ; les échecs sont journalisés |
 | Comptes | Désactivation possible (`actif=false`), dernière connexion tracée |
 | Interface | Menu latéral → « Mon mot de passe » ; Administration → « Réinitialiser » par utilisateur |
 
@@ -70,6 +71,7 @@ La suite pytest couvre notamment :
 
 - accès aux endpoints **refusé sans jeton** (401) ;
 - login invalide refusé, verrouillage anti brute-force ;
+- MFA TOTP : activation exige un code valide, login refusé sans code correct ;
 - changement de mot de passe : ancien invalide refusé, politique de robustesse appliquée (422),
   réutilisation refusée, reconnexion avec le nouveau mot de passe ;
 - **fichiers GED chiffrés au repos** : aucun fichier sur disque ne contient le texte en clair,
@@ -77,5 +79,5 @@ La suite pytest couvre notamment :
 - sauvegarde chiffrée créée puis restaurée avec succès.
 
 ```bash
-cd backend && python -m pytest tests/ -v    # 24 tests
+cd backend && python -m pytest tests/ -v    # 52 tests
 ```
