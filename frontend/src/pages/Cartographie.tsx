@@ -7,6 +7,7 @@ import "@xyflow/react/dist/style.css";
 import { api } from "@/lib/api";
 import type { Application, Equipement, Flux } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
+import CartographieFournisseurs from "@/components/CartographieFournisseurs";
 import { useSis, siQuery } from "@/hooks/useSis";
 
 const COULEURS_TYPE: Record<string, string> = {
@@ -28,7 +29,7 @@ export default function Cartographie() {
   const [flux, setFlux] = useState<Flux[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [chargement, setChargement] = useState(true);
-  const [onglet, setOnglet] = useState<"graphe" | "applications" | "equipements" | "flux">("graphe");
+  const [onglet, setOnglet] = useState<"graphe" | "applications" | "equipements" | "flux" | "fournisseurs">("graphe");
   const [creation, setCreation] = useState<TypeCarto | null>(null);
   const [edition, setEdition] = useState<{ type: TypeCarto; objet: Application | Equipement | Flux } | null>(null);
 
@@ -135,6 +136,7 @@ export default function Cartographie() {
               <option value="applications">Applications</option>
               <option value="equipements">Équipements</option>
               <option value="flux">Flux</option>
+              <option value="fournisseurs">Fournisseurs</option>
             </Select>
             <Button onClick={() => setCreation(onglet === "applications" ? "application" : onglet === "equipements" ? "equipement" : onglet === "flux" ? "flux" : "equipement")}>
               + Ajouter
@@ -143,7 +145,9 @@ export default function Cartographie() {
         }
       />
       <ErrorBanner message={erreur} />
-      {chargement ? (
+      {onglet === "fournisseurs" ? (
+        <CartographieFournisseurs />
+      ) : chargement ? (
         <Spinner />
       ) : onglet === "graphe" ? (
         <div className="h-[560px] rounded-lg border border-border bg-white">

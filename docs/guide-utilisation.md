@@ -35,6 +35,7 @@ ISO 27001, CIS, Manuelle.
 | **GED** | Documents catégorisés (HAS, NIS2, Projets, Cartographie, Procédures, Contrats, Audits, Preuves), versionning complet (auteur, date), recherche plein texte, téléchargement, archivage |
 | **Preuves** | Pièces rattachables simultanément à un projet, un critère HAS, une mesure NIS2, un risque ou un audit (relations N:N), fichier + SHA-256 |
 | **Cartographie** | Applications, équipements (serveur, switch, firewall, poste, VPN) et flux (source, destination, protocole, port) — vue graphique interactive |
+| **Cartographie fournisseurs** | Fournisseurs/prestataires (hébergeur, éditeur, intégrateur, télécom…) avec contacts, pays d'hébergement des données (RGPD), contrats/licences/maintenances (échéances, coût annuel, tacite reconduction, alertes à 90 jours), PAS (plan de sécurisation : statut, date, prochaine révision), pièces jointes intégrées à la GED |
 | **Audits** | Audits internes/externes, constats (point fort, écart, remarque), constats convertibles en actions |
 | **Administration** | Utilisateurs et rôles (admin, dsi, rssi, direction, auditeur, utilisateur), périmètre SI de chaque compte, SIs, journal d'audit, sauvegardes |
 
