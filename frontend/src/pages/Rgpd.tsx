@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "@/lib/api";
-import type { Aipd, AipdRisque, Autorisation, Charte, CharteAcceptation, DocumentGed, SI } from "@/lib/types";
+import type { Aipd, AipdMesure, AipdRisque, Autorisation, Charte, CharteAcceptation, DocumentGed, SI } from "@/lib/types";
 import {
   Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea,
 } from "@/components/ui";
@@ -266,14 +266,23 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
   const [liaisonOuverte, setLiaisonOuverte] = useState(false);
   const [gedDocs, setGedDocs] = useState<DocumentGed[] | null>(null);
   const [selection, setSelection] = useState<number[]>([]);
+  const [mesures, setMesures] = useState<AipdMesure[]>([]);
+  const [mesureOuverte, setMesureOuverte] = useState(false);
 
   const charger = useCallback(() => {
     setErreur(null);
     Promise.all([
-      api.get<AipdRisque[]>(`/rgpd/aipds/${aipd.id}/risques`).catch(() => []),
+      api
+        .get<AipdRisque[]>(`/rgpd/aipds/${aipd.id}/risques`)
+        .then((r) => setRisques(Array.isArray(r) ? r : []))
+        .catch(() => setRisques([])),
+      api
+        .get<AipdMesure[]>(`/rgpd/aipds/${aipd.id}/mesures`)
+        .then((m) => setMesures(Array.isArray(m) ? m : []))
+        .catch(() => setMesures([])),
       api.get<DocumentGed[]>(`/rgpd/aipds/${aipd.id}/documents`),
     ])
-      .then(([r, d]) => { setRisques(r as unknown as AipdRisque[]); setDocuments(d); })
+      .then(([, , d]) => setDocuments(d))
       .catch((e) => setErreur(e instanceof Error ? e.message : "Erreur"));
   }, [aipd.id]);
 
@@ -283,6 +292,16 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
     if (!confirm(`Supprimer le risque « ${r.nom} » ?`)) return;
     try {
       await api.del(`/rgpd/aipds/${aipd.id}/risques/${r.id}`);
+      charger();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  async function supprimerMesure(m: AipdMesure) {
+    if (!confirm(`Supprimer la mesure « ${m.libelle} » ?`)) return;
+    try {
+      await api.del(`/rgpd/mesures/${m.id}`);
       charger();
     } catch (err) {
       setErreur(err instanceof Error ? err.message : "Erreur");
@@ -396,6 +415,55 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
           )}
         </Card>
 
+        <Card title={`Mesures de protection (${mesures.length})`} actions={
+          <Button size="sm" onClick={() => setMesureOuverte(true)}>+ Ajouter une mesure</Button>
+        }>
+          {mesures.length === 0 ? (
+            <p className="text-sm text-slate-500">Aucune mesure. Ajoutez les mesures issues de l'analyse ou du catalogue (CNIL / ANSSI).</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left text-xs uppercase text-slate-500">
+                  <th className="py-1.5 pr-2">Mesure</th><th className="pr-2">Type</th><th className="pr-2">Statut</th>
+                  <th className="pr-2">Responsable</th><th className="pr-2">Détail</th><th />
+                </tr>
+              </thead>
+              <tbody>
+                {mesures.map((m) => (
+                  <tr key={m.id} className="border-b last:border-0">
+                    <td className="py-1.5 pr-2 font-medium">{m.libelle}</td>
+                    <td className="pr-2"><Badge>{libelle(m.type)}</Badge></td>
+                    <td className="pr-2">
+                      <Select
+                        className="w-44 px-2 py-1 text-xs"
+                        value={m.statut}
+                        onChange={async (e) => {
+                          try {
+                            await api.patch(`/rgpd/mesures/${m.id}`, { statut: e.target.value });
+                            charger();
+                          } catch (err) {
+                            setErreur(err instanceof Error ? err.message : "Erreur");
+                          }
+                        }}
+                      >
+                        <option value="prevue">Prévue</option>
+                        <option value="en_cours">En cours de mise en œuvre</option>
+                        <option value="mise_en_oeuvre">Mise en œuvre</option>
+                        <option value="non_retenue">Non retenue</option>
+                      </Select>
+                    </td>
+                    <td className="pr-2 text-xs">{m.responsable ?? "—"}</td>
+                    <td className="pr-2 text-xs text-slate-600">{m.description ?? "—"}</td>
+                    <td className="text-right">
+                      <button className="text-red-600" title="Supprimer" onClick={() => supprimerMesure(m)}>✕</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+
         <Card title={`Pièces jointes GED (${documents.length})`} actions={
           <>
             <input ref={fichierRef} type="file" className="hidden" onChange={(e) => envoyerFichier(e.target.files?.[0])} />
@@ -419,6 +487,13 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
 
         <Rattachements objetType="aipd" objetId={aipd.id} origine="rgpd" siId={siActif} />
       </div>
+
+      <FormulaireMesure
+        open={mesureOuverte}
+        aipdId={aipd.id}
+        onClose={() => setMesureOuverte(false)}
+        onEnregistre={charger}
+      />
 
       <FormulaireRisque
         open={risqueOuvert}
@@ -458,6 +533,103 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
           </Button>
         </div>
       </Modal>
+    </Modal>
+  );
+}
+
+const CATALOGUE_LOCAL: string[] = [];
+
+/**
+ * Formulaire d'ajout d'une mesure de protection à une AIPD.
+ * Sélection dans le catalogue CNIL/ANSSI (chargé depuis l'API) ou saisie libre.
+ */
+function FormulaireMesure({ open, aipdId, onClose, onEnregistre }: {
+  open: boolean;
+  aipdId: number;
+  onClose: () => void;
+  onEnregistre: () => void;
+}) {
+  const [catalogue, setCatalogue] = useState<string[]>(CATALOGUE_LOCAL);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [form, setForm] = useState({ libelle: "", type: "technique", statut: "prevue", responsable: "", description: "" });
+
+  useEffect(() => {
+    if (open) {
+      setForm({ libelle: "", type: "technique", statut: "prevue", responsable: "", description: "" });
+      setErreur(null);
+      api
+        .get<{ mesures: string[] }>("/rgpd/mesures/catalogue")
+        .then((c) => setCatalogue(Array.isArray(c?.mesures) ? c.mesures : []))
+        .catch(() => setCatalogue([]));
+    }
+  }, [open]);
+
+  async function soumettre(e: FormEvent) {
+    e.preventDefault();
+    if (!form.libelle.trim()) {
+      setErreur("Sélectionnez une mesure du catalogue ou saisissez un libellé.");
+      return;
+    }
+    setErreur(null);
+    try {
+      await api.post(`/rgpd/aipds/${aipdId}/mesures`, {
+        libelle: form.libelle.trim(),
+        type: form.type,
+        statut: form.statut,
+        responsable: form.responsable || null,
+        description: form.description || null,
+      });
+      onEnregistre();
+      onClose();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    }
+  }
+
+  return (
+    <Modal open={open} title="Ajouter une mesure de protection" onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      <form onSubmit={soumettre} className="space-y-3">
+        <Field label="Mesure du catalogue (CNIL / ANSSI)">
+          <Select
+            value={catalogue.includes(form.libelle) ? form.libelle : ""}
+            onChange={(e) => setForm({ ...form, libelle: e.target.value })}
+          >
+            <option value="">— Saisie libre ou sélection —</option>
+            {catalogue.map((m) => <option key={m} value={m}>{m}</option>)}
+          </Select>
+        </Field>
+        <Field label="Ou libellé libre">
+          <Input value={form.libelle} onChange={(e) => setForm({ ...form, libelle: e.target.value })} placeholder="Mesure spécifique…" />
+        </Field>
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Type">
+            <Select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
+              <option value="technique">Technique</option>
+              <option value="organisationnelle">Organisationnelle</option>
+              <option value="juridique">Juridique</option>
+            </Select>
+          </Field>
+          <Field label="Statut">
+            <Select value={form.statut} onChange={(e) => setForm({ ...form, statut: e.target.value })}>
+              <option value="prevue">Prévue</option>
+              <option value="en_cours">En cours</option>
+              <option value="mise_en_oeuvre">Mise en œuvre</option>
+              <option value="non_retenue">Non retenue</option>
+            </Select>
+          </Field>
+          <Field label="Responsable">
+            <Input value={form.responsable} onChange={(e) => setForm({ ...form, responsable: e.target.value })} />
+          </Field>
+        </div>
+        <Field label="Description / détail">
+          <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        </Field>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
+          <Button type="submit">Ajouter la mesure</Button>
+        </div>
+      </form>
     </Modal>
   );
 }

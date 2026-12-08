@@ -285,3 +285,75 @@ def test_categories_ged_rgpd_et_chartes_seedees(client, auth_headers):
     codes = {c["code"] for c in reponse.json()}
     assert "RGPD" in codes
     assert "CHARTES" in codes
+
+
+def test_aipd_risques_liste_et_mesures(client, auth_headers):
+    # Création d'une AIPD
+    r = client.post("/api/v1/rgpd/aipds", headers=auth_headers, json={"titre": "AIPD mesures"})
+    assert r.status_code == 201, r.text
+    aipd_id = r.json()["id"]
+
+    # GET risques : liste (avant ce fix, le catch-all SPA renvoyait index.html)
+    r = client.get(f"/api/v1/rgpd/aipds/{aipd_id}/risques", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert r.headers["content-type"].startswith("application/json")
+    assert r.json() == []
+
+    # Ajout d'un risque → visible dans la liste
+    r = client.post(
+        f"/api/v1/rgpd/aipds/{aipd_id}/risques",
+        headers=auth_headers,
+        json={"nom": "Fuite de données", "gravite": 3, "vraisemblance": 2},
+    )
+    assert r.status_code == 201, r.text
+    r = client.get(f"/api/v1/rgpd/aipds/{aipd_id}/risques", headers=auth_headers)
+    assert len(r.json()) == 1
+
+    # Catalogue de mesures
+    r = client.get("/api/v1/rgpd/mesures/catalogue", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    catalogue = r.json()["mesures"]
+    assert len(catalogue) >= 15
+
+    # Ajout d'une mesure depuis le catalogue + une libre
+    r = client.post(
+        f"/api/v1/rgpd/aipds/{aipd_id}/mesures",
+        headers=auth_headers,
+        json={"libelle": catalogue[0], "type": "organisationnelle", "statut": "prevue", "responsable": "RSSI"},
+    )
+    assert r.status_code == 201, r.text
+    mesure_catalogue = r.json()
+    r = client.post(
+        f"/api/v1/rgpd/aipds/{aipd_id}/mesures",
+        headers=auth_headers,
+        json={"libelle": "Mesure spécifique local", "type": "technique"},
+    )
+    assert r.status_code == 201, r.text
+    mesure_libre = r.json()
+
+    # Liste des mesures de l'AIPD
+    r = client.get(f"/api/v1/rgpd/aipds/{aipd_id}/mesures", headers=auth_headers)
+    assert r.status_code == 200
+    libelles = {m["libelle"] for m in r.json()}
+    assert catalogue[0] in libelles and "Mesure spécifique local" in libelles
+
+    # Changement de statut
+    r = client.patch(
+        f"/api/v1/rgpd/mesures/{mesure_catalogue['id']}",
+        headers=auth_headers,
+        json={"statut": "mise_en_oeuvre"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["statut"] == "mise_en_oeuvre"
+
+    # Suppression
+    r = client.delete(f"/api/v1/rgpd/mesures/{mesure_libre['id']}", headers=auth_headers)
+    assert r.status_code == 204
+    r = client.get(f"/api/v1/rgpd/aipds/{aipd_id}/mesures", headers=auth_headers)
+    assert len(r.json()) == 1
+
+    # 404 sur une AIPD inconnue
+    r = client.get("/api/v1/rgpd/aipds/999999/risques", headers=auth_headers)
+    assert r.status_code == 404
+    r = client.get("/api/v1/rgpd/aipds/999999/mesures", headers=auth_headers)
+    assert r.status_code == 404

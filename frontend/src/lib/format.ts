@@ -91,6 +91,12 @@ export function libelle(valeur: string | null | undefined): string {
     supprime: "Supprimé",
     brut: "Brut",
     net: "Net",
+    technique: "Technique",
+    organisationnelle: "Organisationnelle",
+    juridique: "Juridique",
+    prevue: "Prévue",
+    mise_en_oeuvre: "Mise en œuvre",
+    non_retenue: "Non retenue",
   };
   return dict[valeur] ?? valeur.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase());
 }

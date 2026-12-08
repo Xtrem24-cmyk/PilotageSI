@@ -313,6 +313,16 @@ export interface DirectionDashboard {
 
 // ------------------------------------------------------------------ RGPD
 
+export interface AipdMesure {
+  id: number;
+  aipd_id: number;
+  libelle: string;
+  type: string;
+  statut: string;
+  description: string | null;
+  responsable: string | null;
+}
+
 export interface AipdRisque {
   id: number;
   aipd_id: number;
