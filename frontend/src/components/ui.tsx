@@ -101,11 +101,14 @@ export function Modal({ open, title, onClose, children, wide }: { open: boolean;
   );
 }
 
-export function DataTable<T>({ columns, rows, keyOf, onRowClick }: {
-  columns: { key: string; header: string; render: (row: T) => ReactNode; className?: string }[];
+export function DataTable<T>({ columns, rows, keyOf, onRowClick, tri, direction, onTri }: {
+  columns: { key: string; header: string; render: (row: T) => ReactNode; className?: string; triable?: boolean }[];
   rows: T[];
   keyOf: (row: T) => string | number;
   onRowClick?: (row: T) => void;
+  tri?: string;
+  direction?: "asc" | "desc";
+  onTri?: (key: string) => void;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -113,7 +116,20 @@ export function DataTable<T>({ columns, rows, keyOf, onRowClick }: {
         <thead>
           <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-slate-500">
             {columns.map((c) => (
-              <th key={c.key} className={clsx("px-3 py-2 font-medium", c.className)}>{c.header}</th>
+              <th key={c.key} className={clsx("px-3 py-2 font-medium", c.className)}>
+                {onTri && c.triable !== false ? (
+                  <button
+                    type="button"
+                    className="flex items-center gap-1 uppercase tracking-wide hover:text-primary"
+                    onClick={(e) => { e.stopPropagation(); onTri(c.key); }}
+                  >
+                    {c.header}
+                    {tri === c.key ? <span>{direction === "asc" ? "▲" : "▼"}</span> : <span className="opacity-30">↕</span>}
+                  </button>
+                ) : (
+                  c.header
+                )}
+              </th>
             ))}
           </tr>
         </thead>

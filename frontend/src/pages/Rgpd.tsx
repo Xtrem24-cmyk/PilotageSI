@@ -263,6 +263,9 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
   const [risqueOuvert, setRisqueOuvert] = useState(false);
   const [risqueEdite, setRisqueEdite] = useState<AipdRisque | null>(null);
   const fichierRef = useRef<HTMLInputElement>(null);
+  const [liaisonOuverte, setLiaisonOuverte] = useState(false);
+  const [gedDocs, setGedDocs] = useState<DocumentGed[] | null>(null);
+  const [selection, setSelection] = useState<number[]>([]);
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -300,6 +303,26 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
       setErreur(err instanceof Error ? err.message : "Erreur d'envoi");
     } finally {
       if (fichierRef.current) fichierRef.current.value = "";
+    }
+  }
+
+  function ouvrirLiaison() {
+    setSelection([]);
+    setGedDocs(null);
+    setLiaisonOuverte(true);
+    api.get<DocumentGed[]>("/ged").then(setGedDocs).catch((e) => setErreur(e instanceof Error ? e.message : "Erreur"));
+  }
+
+  async function lierDocuments() {
+    if (selection.length === 0) return;
+    setErreur(null);
+    try {
+      await api.post(`/rgpd/aipds/${aipd.id}/documents/lier`, { document_ids: selection });
+      setMessage(`${selection.length} document(s) GED rattaché(s) à l'AIPD.`);
+      setLiaisonOuverte(false);
+      charger();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
     }
   }
 
@@ -377,6 +400,7 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
           <>
             <input ref={fichierRef} type="file" className="hidden" onChange={(e) => envoyerFichier(e.target.files?.[0])} />
             <Button size="sm" variant="secondary" onClick={() => fichierRef.current?.click()}>📎 Joindre un fichier</Button>
+            <Button size="sm" variant="secondary" onClick={ouvrirLiaison}>🔗 Lier un document GED</Button>
           </>
         }>
           {documents.length === 0 ? (
@@ -403,6 +427,37 @@ function DetailAipd({ aipd, onClose, onModifie, onSupprime }: {
         initial={risqueEdite}
         onEnregistre={charger}
       />
+
+      <Modal open={liaisonOuverte} title="Lier des documents GED à l'AIPD" onClose={() => setLiaisonOuverte(false)} wide>
+        <ErrorBanner message={erreur} />
+        {gedDocs == null ? (
+          <Spinner label="Chargement de la GED…" />
+        ) : gedDocs.length === 0 ? (
+          <p className="text-sm text-slate-500">Aucun document dans la GED. Déposez d'abord un fichier via « Joindre un fichier ».</p>
+        ) : (
+          <div className="max-h-80 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+            {gedDocs.map((d) => (
+              <label key={d.id} className="flex items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-slate-50">
+                <input
+                  type="checkbox"
+                  checked={selection.includes(d.id)}
+                  onChange={(e) =>
+                    setSelection(e.target.checked ? [...selection, d.id] : selection.filter((i) => i !== d.id))
+                  }
+                />
+                <span className="font-medium">{d.titre}</span>
+                <span className="text-2xs text-slate-400">v{d.version_courante}</span>
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="flex justify-end gap-2 pt-3">
+          <Button variant="secondary" onClick={() => setLiaisonOuverte(false)}>Annuler</Button>
+          <Button onClick={lierDocuments} disabled={selection.length === 0}>
+            Lier {selection.length > 0 ? `${selection.length} document(s)` : ""}
+          </Button>
+        </div>
+      </Modal>
     </Modal>
   );
 }

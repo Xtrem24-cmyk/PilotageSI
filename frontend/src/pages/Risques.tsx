@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { api } from "@/lib/api";
 import type { Risque, Scenario } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import Rattachements from "@/components/Rattachements";
 import { couleurCriticite, libelle } from "@/lib/format";
 import { useSis, siQuery } from "@/hooks/useSis";
 
@@ -228,13 +229,17 @@ function FormulaireRisque({ open, onClose, onEnregistre }: { open: boolean; onCl
 }
 
 function DetailRisque({ risque, onClose, onEnregistre }: { risque: Risque | null; onClose: () => void; onEnregistre: () => void }) {
+  const { siActif } = useSis();
   const [scenarios, setScenarios] = useState<Scenario[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
   const [form, setForm] = useState({ type_scenario: "brut", libelle: "", impact: 3, vraisemblance: 3, traitement: "" });
 
   const chargerScenarios = useCallback(() => {
     if (!risque) return;
-    api.get<Scenario[]>(`/risques/${risque.id}`).then(setScenarios).catch(() => setScenarios([]));
+    api
+      .get<Scenario[]>(`/risques/${risque.id}/scenarios`)
+      .then((s) => setScenarios(Array.isArray(s) ? s : []))
+      .catch(() => setScenarios([]));
   }, [risque]);
 
   useEffect(() => {
@@ -332,6 +337,7 @@ function DetailRisque({ risque, onClose, onEnregistre }: { risque: Risque | null
               <Button type="submit" size="sm">Ajouter le scénario (criticité {form.impact * form.vraisemblance})</Button>
             </div>
           </form>
+          <Rattachements objetType="risque" objetId={risque.id} origine="risque" siId={siActif} />
         </>
       )}
     </Modal>

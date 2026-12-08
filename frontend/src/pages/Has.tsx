@@ -31,11 +31,35 @@ interface EvalHas {
 }
 interface Taux {
   si_id: number;
-  taux: number;
+  taux: number | null;
   conforme: number;
   partiellement_conforme: number;
   non_conforme: number;
   non_evalue: number;
+}
+
+/** Taux de conformité HAS : (conforme + 0,5 × partiel) / évalués × 100. */
+export function tauxHas(statuts: (string | undefined)[]): number | null {
+  const evalues = statuts.filter(
+    (s): s is string => s === "conforme" || s === "partiellement_conforme" || s === "non_conforme",
+  );
+  if (evalues.length === 0) return null;
+  const score = evalues.reduce(
+    (acc, s) => acc + (s === "conforme" ? 1 : s === "partiellement_conforme" ? 0.5 : 0),
+    0,
+  );
+  return Math.round((score / evalues.length) * 100);
+}
+
+/** Couleur vert / jaune / rouge selon le taux. */
+export function couleurTaux(t: number): string {
+  return t >= 75 ? "text-green-600" : t >= 50 ? "text-yellow-600" : "text-red-600";
+}
+
+function badgeTaux(t: number | null) {
+  if (t == null) return <Badge className="bg-slate-100 text-slate-500">Non évalué</Badge>;
+  const classe = t >= 75 ? "bg-green-100 text-green-800" : t >= 50 ? "bg-yellow-100 text-yellow-800" : "bg-red-100 text-red-800";
+  return <Badge className={classe}>{t} %</Badge>;
 }
 
 export default function Has() {
@@ -112,7 +136,18 @@ export default function Has() {
 
       {tauxCourant && (
         <div className="mb-4 grid grid-cols-2 gap-4 md:grid-cols-5">
-          <div className="kpi-card"><div className="text-xs uppercase text-slate-500">Taux de conformité</div><div className="kpi-value">{tauxCourant.taux} %</div></div>
+          <div className="kpi-card">
+            <div className="text-xs uppercase text-slate-500">Taux de conformité</div>
+            <div className={`kpi-value ${tauxCourant.taux == null ? "text-slate-400" : couleurTaux(tauxCourant.taux)}`}>
+              {tauxCourant.taux == null ? "—" : `${tauxCourant.taux} %`}
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded bg-slate-200">
+              <div
+                className={tauxCourant.taux != null && tauxCourant.taux < 50 ? "h-full bg-red-500" : tauxCourant.taux != null && tauxCourant.taux < 75 ? "h-full bg-yellow-400" : "h-full bg-green-500"}
+                style={{ width: `${tauxCourant.taux ?? 0}%` }}
+              />
+            </div>
+          </div>
           <div className="kpi-card"><div className="text-xs uppercase text-slate-500">Conformes</div><div className="kpi-value text-green-600">{tauxCourant.conforme}</div></div>
           <div className="kpi-card"><div className="text-xs uppercase text-slate-500">Partiels</div><div className="kpi-value text-yellow-600">{tauxCourant.partiellement_conforme}</div></div>
           <div className="kpi-card"><div className="text-xs uppercase text-slate-500">Non conformes</div><div className="kpi-value text-red-600">{tauxCourant.non_conforme}</div></div>
@@ -129,7 +164,13 @@ export default function Has() {
         <div className="space-y-6">
           {ref?.chapitres.map((ch) => (
             <div key={ch.id}>
-              <h4 className="mb-2 font-semibold text-slate-700">{ch.reference} — {ch.libelle}</h4>
+              <h4 className="mb-2 flex flex-wrap items-center gap-2 font-semibold text-slate-700">
+                <span>{ch.reference} — {ch.libelle}</span>
+                {badgeTaux(tauxHas(ch.criteres.flatMap((cr) => [
+                  evalParCritere.get(cr.id)?.statut,
+                  ...cr.sous_criteres.map((sc) => evalParSousCritere.get(sc.id)?.statut),
+                ])))}
+              </h4>
               <div className="space-y-2">
                 {ch.criteres.map((cr) => {
                   const ev = evalParCritere.get(cr.id);

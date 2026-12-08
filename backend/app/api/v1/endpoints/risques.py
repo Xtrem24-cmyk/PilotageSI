@@ -60,6 +60,19 @@ async def detail_risque(risque_id: int, db: DbDep):
     return await _risque_read(db, risque)
 
 
+@router.get("/{risque_id}/scenarios", response_model=list[ScenarioRead])
+async def scenarios_risque(risque_id: int, db: DbDep):
+    risque = await db.get(Risque, risque_id)
+    if not risque:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Risque introuvable")
+    scenarios = (await db.scalars(
+        select(ScenarioRisque)
+        .where(ScenarioRisque.risque_id == risque_id)
+        .order_by(ScenarioRisque.phase, ScenarioRisque.id)
+    )).all()
+    return [await _scenario_read(db, s) for s in scenarios]
+
+
 @router.patch("/{risque_id}", response_model=RisqueRead)
 async def modifier_risque(risque_id: int, payload: RisqueUpdate, db: DbDep, user: UserDep):
     risque = await db.get(Risque, risque_id)

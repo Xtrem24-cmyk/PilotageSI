@@ -3,6 +3,8 @@ import type { FormEvent } from "react";
 import { api } from "@/lib/api";
 import type { Action } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import Kanban from "@/components/Kanban";
+import type { ColonneKanban } from "@/components/Kanban";
 import { ETATS_ACTION, PRIORITES, ORIGINES, dateFr, libelle, couleurStatutEval } from "@/lib/format";
 import { useSis, siQuery } from "@/hooks/useSis";
 import { downloadFile } from "@/lib/api";
@@ -14,6 +16,21 @@ const COULEUR_PRIORITE: Record<string, string> = {
   critique: "bg-red-100 text-red-800",
 };
 
+const COULEUR_ETAT: Record<string, string> = {
+  a_faire: "bg-slate-200 text-slate-700",
+  en_cours: "bg-blue-100 text-blue-800",
+  terminee: "bg-green-100 text-green-800",
+  annulee: "bg-slate-100 text-slate-500",
+};
+
+type Groupe = "etat" | "priorite" | "origine";
+
+function colonnesKanban(groupe: Groupe): ColonneKanban[] {
+  if (groupe === "priorite") return PRIORITES.map((p) => ({ cle: p, titre: libelle(p), classe: COULEUR_PRIORITE[p] }));
+  if (groupe === "origine") return ORIGINES.map((o) => ({ cle: o, titre: libelle(o) }));
+  return ETATS_ACTION.map((e) => ({ cle: e, titre: libelle(e), classe: COULEUR_ETAT[e] }));
+}
+
 export default function PlanActions() {
   const { siActif } = useSis();
   const [actions, setActions] = useState<Action[] | null>(null);
@@ -21,6 +38,8 @@ export default function PlanActions() {
   const [filtres, setFiltres] = useState({ origine: "", etat: "", priorite: "", en_retard: false });
   const [edition, setEdition] = useState<Action | null>(null);
   const [creation, setCreation] = useState(false);
+  const [vue, setVue] = useState<"tableau" | "kanban">("tableau");
+  const [groupe, setGroupe] = useState<Groupe>("etat");
 
   const charger = useCallback(() => {
     const extra: Record<string, string> = {};
@@ -40,6 +59,16 @@ export default function PlanActions() {
   async function majEtat(a: Action, etat: string) {
     try {
       await api.patch(`/actions/${a.id}`, { etat, avancement: etat === "terminee" ? 100 : a.avancement });
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
+  async function deplacer(a: Action, colonne: string) {
+    try {
+      if (groupe === "etat") await api.patch(`/actions/${a.id}`, { etat: colonne, avancement: colonne === "terminee" ? 100 : a.avancement });
+      else if (groupe === "priorite") await api.patch(`/actions/${a.id}`, { priorite: colonne });
       charger();
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Erreur");
@@ -95,6 +124,31 @@ export default function PlanActions() {
           </div>
         }
       />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex overflow-hidden rounded-md border border-border">
+          <button
+            className={`px-3 py-1.5 text-sm ${vue === "tableau" ? "bg-primary text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
+            onClick={() => setVue("tableau")}
+          >
+            Tableau
+          </button>
+          <button
+            className={`px-3 py-1.5 text-sm ${vue === "kanban" ? "bg-primary text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
+            onClick={() => setVue("kanban")}
+          >
+            Kanban
+          </button>
+        </div>
+        {vue === "kanban" && (
+          <Field label="Colonnes">
+            <Select value={groupe} onChange={(e) => setGroupe(e.target.value as Groupe)} className="w-40">
+              <option value="etat">Par état</option>
+              <option value="priorite">Par priorité</option>
+              <option value="origine">Par origine</option>
+            </Select>
+          </Field>
+        )}
+      </div>
       <ErrorBanner message={erreur} />
       <Card className="mb-4">
         <div className="flex flex-wrap items-end gap-3">
@@ -123,9 +177,42 @@ export default function PlanActions() {
           <span className="pb-2 text-2xs text-slate-400">{actions?.length ?? 0} action(s)</span>
         </div>
       </Card>
-      <Card>
-        {actions == null ? <Spinner /> : <DataTable columns={colonnes} rows={actions} keyOf={(a) => a.id} />}
-      </Card>
+      {vue === "kanban" ? (
+        actions == null ? (
+          <Spinner />
+        ) : (
+          <Card>
+            <Kanban
+              colonnes={colonnesKanban(groupe)}
+              cartes={actions}
+              cleColonne={(a) => (groupe === "priorite" ? a.priorite : groupe === "origine" ? a.origine : a.etat)}
+              carte={(a) => (
+                <div className="space-y-1">
+                  <div className="font-medium leading-snug">{a.libelle}</div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {groupe !== "priorite" && <Badge className={COULEUR_PRIORITE[a.priorite] ?? ""}>{libelle(a.priorite)}</Badge>}
+                    {groupe !== "etat" && <Badge className={COULEUR_ETAT[a.etat]}>{libelle(a.etat)}</Badge>}
+                    {groupe !== "origine" && <Badge>{libelle(a.origine)}</Badge>}
+                    <span className="text-2xs text-slate-400">{dateFr(a.date_cible)}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="h-1.5 w-16 overflow-hidden rounded bg-slate-200">
+                      <div className="h-full bg-primary" style={{ width: `${a.avancement}%` }} />
+                    </div>
+                    <span className="text-2xs text-slate-500">{a.avancement} %</span>
+                  </div>
+                </div>
+              )}
+              onDepot={groupe === "origine" ? undefined : deplacer}
+              onClicCarte={(a) => setEdition(a)}
+            />
+          </Card>
+        )
+      ) : (
+        <Card>
+          {actions == null ? <Spinner /> : <DataTable columns={colonnes} rows={actions} keyOf={(a) => a.id} />}
+        </Card>
+      )}
       <FormulaireAction
         open={creation || edition != null}
         action={edition}

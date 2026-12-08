@@ -17,7 +17,7 @@ from app.schemas.ged import DocumentRead
 from app.schemas.rgpd import (
     AipdCreate, AipdRead, AipdRisqueCreate, AipdRisqueRead, AipdRisqueUpdate, AipdUpdate,
     AutorisationCreate, AutorisationEtapeRead, AutorisationRead, AutorisationUpdate, CharteAcceptationRead,
-    CharteCreate, CharteRead, CharteUpdate, EtapeTraitementIn, RevoquerIn,
+    CharteCreate, CharteRead, CharteUpdate, EtapeTraitementIn, LiaisonDocumentsIn, RevoquerIn,
 )
 from app.services.si_service import filtre_si, get_si_ids, log_audit, set_si_ids
 
@@ -253,6 +253,30 @@ async def joindre_document_aipd(
     data = DocumentRead.model_validate(doc, from_attributes=True)
     data.si_ids = await get_si_ids(db, "document", doc.id)
     return data
+
+
+@router.post("/aipds/{aipd_id}/documents/lier", response_model=list[DocumentRead])
+async def lier_documents_aipd(aipd_id: int, payload: LiaisonDocumentsIn, *, db: DbDep, user: UserDep):
+    """Rattache des documents GED existants à l'AIPD (analyse, avis DPO, registre…)."""
+    aipd = await db.get(Aipd, aipd_id)
+    if not aipd:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "AIPD introuvable")
+    lies = []
+    for document_id in payload.document_ids:
+        doc = await db.get(Document, document_id)
+        if not doc:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"Document {document_id} introuvable")
+        doc.aipd_id = aipd_id
+        lies.append(doc.id)
+        await log_audit(db, user.id, "UPDATE", "document_aipd", doc.id, {"aipd_id": aipd_id, "lie": True}, None)
+    await db.flush()
+    result = await db.execute(select(Document).where(Document.aipd_id == aipd_id).order_by(Document.maj_le.desc()))
+    documents = []
+    for doc in result.scalars():
+        data = DocumentRead.model_validate(doc, from_attributes=True)
+        data.si_ids = await get_si_ids(db, "document", doc.id)
+        documents.append(data)
+    return documents
 
 
 # ---------------------------------------------------------------- Autorisations

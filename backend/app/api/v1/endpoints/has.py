@@ -85,7 +85,9 @@ async def enregistrer_evaluation(payload: EvaluationHasIn, db: DbDep, user: User
 
 @router.get("/taux", response_model=list[ConformiteTaux])
 async def taux_conformite(db: DbDep):
-    from app.services.conformite_service import taux_conformite as calc
+    from collections import Counter
+
+    from app.services.conformite_service import taux_conformite_has as calc
 
     result = await db.execute(select(EvaluationHas))
     evaluations = list(result.scalars())
@@ -95,6 +97,17 @@ async def taux_conformite(db: DbDep):
     reponse = []
     for si_id, evals in par_si.items():
         statuts = [e.statut for e in evals]
-        par_statut = {s: statuts.count(s) for s in set(statuts)}
-        reponse.append(ConformiteTaux(si_id=si_id, taux=calc(statuts), par_statut=par_statut))
+        comptes = Counter(statuts)
+        par_statut = {s: comptes.get(s, 0) for s in ("conforme", "partiellement_conforme", "non_conforme", "non_evalue")}
+        reponse.append(
+            ConformiteTaux(
+                si_id=si_id,
+                taux=calc(statuts),
+                par_statut=par_statut,
+                conforme=par_statut["conforme"],
+                partiellement_conforme=par_statut["partiellement_conforme"],
+                non_conforme=par_statut["non_conforme"],
+                non_evalue=par_statut["non_evalue"],
+            )
+        )
     return reponse

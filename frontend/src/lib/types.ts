@@ -192,6 +192,8 @@ export interface Preuve {
   document_id: number | null;
   document_titre: string | null;
   si_ids: number[];
+  /** Origine de la preuve : type du premier objet rattaché (projet, critere_has, exigence, risque…) */
+  origine?: string | null;
 }
 
 export interface Application {

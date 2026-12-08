@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -10,12 +10,17 @@ import { useSis, siQuery } from "@/hooks/useSis";
 const TYPES_OBJET = [
   { value: "projet", label: "Projet" },
   { value: "critere_has", label: "Critère HAS" },
+  { value: "sous_critere_has", label: "Sous-critère HAS" },
   { value: "exigence", label: "Exigence (NIS2/ISO…)" },
   { value: "risque", label: "Risque" },
   { value: "audit", label: "Audit" },
   { value: "action", label: "Action" },
   { value: "document", label: "Document" },
+  { value: "aipd", label: "AIPD" },
 ];
+
+const LIBELLE_ORIGINE: Record<string, string> = Object.fromEntries(TYPES_OBJET.map((t) => [t.value, t.label]));
+const libelleOrigine = (o: string | null | undefined) => (o ? LIBELLE_ORIGINE[o] ?? o : null);
 
 export default function Preuves() {
   const { siActif } = useSis();
@@ -23,6 +28,9 @@ export default function Preuves() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [creation, setCreation] = useState(false);
   const [detail, setDetail] = useState<Preuve | null>(null);
+  const [recherche, setRecherche] = useState("");
+  const [filtreOrigine, setFiltreOrigine] = useState("");
+  const [tri, setTri] = useState<{ cle: string; dir: "asc" | "desc" }>({ cle: "nom", dir: "asc" });
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -31,10 +39,39 @@ export default function Preuves() {
 
   useEffect(charger, [charger]);
 
+  function basculerTri(cle: string) {
+    setTri((t) => (t.cle === cle ? { cle, dir: t.dir === "asc" ? "desc" : "asc" } : { cle, dir: "asc" }));
+  }
+
+  const valeurTri: Record<string, (p: Preuve) => string | number> = {
+    nom: (p) => p.nom.toLowerCase(),
+    origine: (p) => libelleOrigine(p.origine) ?? "",
+    fichier: (p) => p.nom_fichier ?? "",
+    taille: (p) => p.taille_octets ?? 0,
+    si: (p) => p.si_ids.join(","),
+  };
+
+  const preuvesFiltrees = useMemo(() => {
+    let liste = preuves ?? [];
+    if (filtreOrigine === "sans") liste = liste.filter((p) => !p.origine);
+    else if (filtreOrigine) liste = liste.filter((p) => p.origine === filtreOrigine);
+    const q = recherche.trim().toLowerCase();
+    if (q) liste = liste.filter((p) => `${p.nom} ${p.description ?? ""} ${p.nom_fichier ?? ""}`.toLowerCase().includes(q));
+    const acces = valeurTri[tri.cle] ?? valeurTri.nom;
+    return [...liste].sort((a, b) => {
+      const va = acces(a);
+      const vb = acces(b);
+      const cmp = va < vb ? -1 : va > vb ? 1 : 0;
+      return tri.dir === "asc" ? cmp : -cmp;
+    });
+  }, [preuves, filtreOrigine, recherche, tri]);
+
   const colonnes = [
     { key: "nom", header: "Preuve", render: (p: Preuve) => (
       <button className="font-medium text-primary hover:underline" onClick={() => setDetail(p)}>{p.nom}</button>
     ) },
+    { key: "origine", header: "Origine", render: (p: Preuve) =>
+      p.origine ? <Badge>{libelleOrigine(p.origine)}</Badge> : <span className="text-2xs text-slate-400">Libre</span> },
     { key: "fichier", header: "Fichier", render: (p: Preuve) => p.nom_fichier ?? "—" },
     { key: "taille", header: "Taille", render: (p: Preuve) => octets(p.taille_octets) },
     { key: "si", header: "SI", render: (p: Preuve) => <span className="text-2xs">{p.si_ids.join(", ") || "—"}</span> },
@@ -48,8 +85,34 @@ export default function Preuves() {
         actions={<Button onClick={() => setCreation(true)}>+ Nouvelle preuve</Button>}
       />
       <ErrorBanner message={erreur} />
+      <Card className="mb-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="Recherche">
+            <Input value={recherche} onChange={(e) => setRecherche(e.target.value)} placeholder="Nom, description, fichier…" className="w-56" />
+          </Field>
+          <Field label="Origine">
+            <Select value={filtreOrigine} onChange={(e) => setFiltreOrigine(e.target.value)} className="w-48">
+              <option value="">Toutes</option>
+              {TYPES_OBJET.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              <option value="sans">Sans rattachement</option>
+            </Select>
+          </Field>
+          <span className="pb-2 text-2xs text-slate-400">{preuvesFiltrees.length} preuve(s) sur {preuves?.length ?? 0}</span>
+        </div>
+      </Card>
       <Card>
-        {preuves == null ? <Spinner /> : <DataTable columns={colonnes} rows={preuves} keyOf={(p) => p.id} />}
+        {preuves == null ? (
+          <Spinner />
+        ) : (
+          <DataTable
+            columns={colonnes}
+            rows={preuvesFiltrees}
+            keyOf={(p) => p.id}
+            tri={tri.cle}
+            direction={tri.dir}
+            onTri={basculerTri}
+          />
+        )}
       </Card>
       <FormulairePreuve open={creation} onClose={() => setCreation(false)} onEnregistre={charger} />
       <DetailPreuve preuve={detail} onClose={() => setDetail(null)} />

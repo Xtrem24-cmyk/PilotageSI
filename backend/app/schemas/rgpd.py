@@ -14,6 +14,7 @@ __all__ = [
     "AipdCreate", "AipdUpdate", "AipdRead", "AipdRisqueCreate", "AipdRisqueUpdate", "AipdRisqueRead",
     "AutorisationCreate", "AutorisationUpdate", "AutorisationRead", "EtapeTraitementIn", "RevoquerIn",
     "AutorisationEtapeRead", "CharteCreate", "CharteUpdate", "CharteRead", "CharteAcceptationRead",
+    "LiaisonDocumentsIn",
 ]
 
 VOICES_AIPD = ", ".join(STATUTS_AIPD)
@@ -67,6 +68,12 @@ class AipdRead(ORMModel):
     nb_risques: int = 0
     criticite_max: int = 0
     si_ids: list[int] = []
+
+
+class LiaisonDocumentsIn(BaseModel):
+    """Liaison de documents GED existants à une AIPD."""
+
+    document_ids: list[int] = Field(min_length=1)
 
 
 class AipdRisqueCreate(BaseModel):
