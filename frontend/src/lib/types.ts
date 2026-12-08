@@ -218,6 +218,51 @@ export interface Equipement {
   si_ids: number[];
 }
 
+export interface AlerteContrat {
+  contrat_id: number;
+  libelle: string;
+  type: string;
+  date_fin: string | null;
+  jours_restants: number | null;
+}
+
+export interface Prestataire {
+  id: number;
+  nom: string;
+  type: string;
+  contact_nom: string | null;
+  contact_email: string | null;
+  contact_tel: string | null;
+  pays: string | null;
+  criticite: string;
+  pas_statut: string;
+  pas_date: string | null;
+  pas_prochaine_revision: string | null;
+  pas_notes: string | null;
+  notes: string | null;
+  si_ids: number[];
+  nb_contrats: number;
+  nb_licences: number;
+  nb_maintenances: number;
+  montant_annuel_total: number;
+  alertes: AlerteContrat[];
+}
+
+export interface ContratPrestataire {
+  id: number;
+  prestataire_id: number;
+  libelle: string;
+  type: string;
+  numero: string | null;
+  date_debut: string | null;
+  date_fin: string | null;
+  renouvellement_auto: boolean;
+  montant_annuel: number;
+  statut: string;
+  notes: string | null;
+  jours_restants: number | null;
+}
+
 export interface Flux {
   id: number;
   nom: string | null;

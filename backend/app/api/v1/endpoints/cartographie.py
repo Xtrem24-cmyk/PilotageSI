@@ -5,11 +5,15 @@ from sqlalchemy import select
 
 from app.core.deps import DbDep, UserDep, get_user_si_ids, require_roles
 from app.models.cartographie import Application, CartographieVue, Equipement, Flux
+from app.models.prestataire import ContratPrestataire, Prestataire
 from app.models.si import RattachementSI
 from app.schemas.cartographie import (
+    AlerteContrat,
     ApplicationCreate, ApplicationRead, ApplicationUpdate,
+    ContratCreate, ContratRead, ContratUpdate,
     EquipementCreate, EquipementRead, EquipementUpdate,
     FluxCreate, FluxRead, FluxUpdate,
+    PrestataireCreate, PrestataireRead, PrestataireUpdate,
     VueCreate, VueRead, VueUpdate,
 )
 from app.services.si_service import filtre_si, get_si_ids, log_audit, set_si_ids
@@ -195,3 +199,160 @@ async def supprimer_vue(vue_id: int, db: DbDep, user: UserDep):
     vue = await db.get(CartographieVue, vue_id)
     if vue:
         await db.delete(vue)
+
+
+# ------------------------------------------------------------------ Fournisseurs
+
+async def _jours_restants(date_fin: str | None) -> int | None:
+    if not date_fin:
+        return None
+    try:
+        from datetime import datetime
+
+        echeance = datetime.strptime(date_fin[:10], "%Y-%m-%d")
+        return (echeance - datetime.now()).days
+    except ValueError:
+        return None
+
+
+async def _prestataire_read(db, prestataire: Prestataire) -> PrestataireRead:
+    data = PrestataireRead.model_validate(prestataire, from_attributes=True)
+    data.si_ids = await get_si_ids(db, "prestataire", prestataire.id)
+    data.nb_contrats = 0
+    data.nb_licences = 0
+    data.nb_maintenances = 0
+    data.montant_annuel_total = 0.0
+    data.alertes = []
+    contrats = (await db.scalars(
+        select(ContratPrestataire).where(ContratPrestataire.prestataire_id == prestataire.id)
+    )).all()
+    for contrat in contrats:
+        data.montant_annuel_total += contrat.montant_annuel or 0
+        if contrat.statut in ("actif", "suspendu"):
+            data.nb_contrats += 1
+            if contrat.type == "licence":
+                data.nb_licences += 1
+            elif contrat.type == "maintenance":
+                data.nb_maintenances += 1
+        jours = await _jours_restants(contrat.date_fin)
+        if contrat.statut == "actif" and jours is not None and jours <= 90:
+            data.alertes.append(
+                AlerteContrat(
+                    contrat_id=contrat.id, libelle=contrat.libelle, type=contrat.type,
+                    date_fin=contrat.date_fin, jours_restants=jours,
+                )
+            )
+    data.alertes.sort(key=lambda a: a.jours_restants if a.jours_restants is not None else 10**9)
+    return data
+
+
+@router.get("/prestataires", response_model=list[PrestataireRead])
+async def liste_prestataires(db: DbDep, user: UserDep, si_id: int | None = None, type_prestataire: str | None = None):
+    query = select(Prestataire).order_by(Prestataire.nom)
+    perimetre = await get_user_si_ids(db, user)
+    query = filtre_si(query, "prestataire", perimetre, Prestataire.id)
+    if type_prestataire:
+        query = query.where(Prestataire.type == type_prestataire)
+    elements = (await db.scalars(query)).all()
+    if si_id:
+        ids = set((await db.scalars(
+            select(RattachementSI.objet_id).where(RattachementSI.objet_type == "prestataire", RattachementSI.si_id == si_id)
+        )).all())
+        elements = [p for p in elements if p.id in ids]
+    return [await _prestataire_read(db, p) for p in elements]
+
+
+@router.post("/prestataires", response_model=PrestataireRead, status_code=201)
+async def creer_prestataire(payload: PrestataireCreate, db: DbDep, user: UserDep):
+    donnees = payload.model_dump()
+    si_ids = donnees.pop("si_ids", [])
+    prestataire = Prestataire(**donnees)
+    db.add(prestataire)
+    await db.flush()
+    await set_si_ids(db, "prestataire", prestataire.id, si_ids)
+    await log_audit(db, user.id, "CREATE", "prestataire", prestataire.id, {"nom": prestataire.nom}, None)
+    return await _prestataire_read(db, prestataire)
+
+
+@router.get("/prestataires/{prestataire_id}", response_model=PrestataireRead)
+async def detail_prestataire(prestataire_id: int, db: DbDep):
+    prestataire = await db.get(Prestataire, prestataire_id)
+    if not prestataire:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestataire introuvable")
+    return await _prestataire_read(db, prestataire)
+
+
+@router.patch("/prestataires/{prestataire_id}", response_model=PrestataireRead)
+async def modifier_prestataire(prestataire_id: int, payload: PrestataireUpdate, db: DbDep, user: UserDep):
+    prestataire = await db.get(Prestataire, prestataire_id)
+    if not prestataire:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestataire introuvable")
+    donnees = payload.model_dump(exclude_unset=True)
+    si_ids = donnees.pop("si_ids", None)
+    for champ, valeur in donnees.items():
+        setattr(prestataire, champ, valeur)
+    if si_ids is not None:
+        await set_si_ids(db, "prestataire", prestataire_id, si_ids)
+    await log_audit(db, user.id, "UPDATE", "prestataire", prestataire_id, None, None)
+    return await _prestataire_read(db, prestataire)
+
+
+@router.delete("/prestataires/{prestataire_id}", status_code=204)
+async def supprimer_prestataire(prestataire_id: int, db: DbDep, user: UserDep):
+    prestataire = await db.get(Prestataire, prestataire_id)
+    if not prestataire:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestataire introuvable")
+    await db.delete(prestataire)
+    await log_audit(db, user.id, "DELETE", "prestataire", prestataire_id, {"nom": prestataire.nom}, None)
+
+
+@router.get("/prestataires/{prestataire_id}/contrats", response_model=list[ContratRead])
+async def liste_contrats(prestataire_id: int, db: DbDep):
+    prestataire = await db.get(Prestataire, prestataire_id)
+    if not prestataire:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestataire introuvable")
+    contrats = (await db.scalars(
+        select(ContratPrestataire).where(ContratPrestataire.prestataire_id == prestataire_id).order_by(ContratPrestataire.date_fin)
+    )).all()
+    reponse = []
+    for c in contrats:
+        data = ContratRead.model_validate(c, from_attributes=True)
+        data.jours_restants = await _jours_restants(c.date_fin)
+        reponse.append(data)
+    return reponse
+
+
+@router.post("/prestataires/{prestataire_id}/contrats", response_model=ContratRead, status_code=201)
+async def creer_contrat(prestataire_id: int, payload: ContratCreate, db: DbDep, user: UserDep):
+    prestataire = await db.get(Prestataire, prestataire_id)
+    if not prestataire:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Prestataire introuvable")
+    contrat = ContratPrestataire(prestataire_id=prestataire_id, **payload.model_dump())
+    db.add(contrat)
+    await db.flush()
+    await log_audit(db, user.id, "CREATE", "contrat_prestataire", contrat.id, {"libelle": contrat.libelle, "prestataire": prestataire.nom}, None)
+    data = ContratRead.model_validate(contrat, from_attributes=True)
+    data.jours_restants = await _jours_restants(contrat.date_fin)
+    return data
+
+
+@router.patch("/contrats/{contrat_id}", response_model=ContratRead)
+async def modifier_contrat(contrat_id: int, payload: ContratUpdate, db: DbDep, user: UserDep):
+    contrat = await db.get(ContratPrestataire, contrat_id)
+    if not contrat:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Contrat introuvable")
+    for champ, valeur in payload.model_dump(exclude_unset=True).items():
+        setattr(contrat, champ, valeur)
+    await log_audit(db, user.id, "UPDATE", "contrat_prestataire", contrat_id, None, None)
+    data = ContratRead.model_validate(contrat, from_attributes=True)
+    data.jours_restants = await _jours_restants(contrat.date_fin)
+    return data
+
+
+@router.delete("/contrats/{contrat_id}", status_code=204)
+async def supprimer_contrat(contrat_id: int, db: DbDep, user: UserDep):
+    contrat = await db.get(ContratPrestataire, contrat_id)
+    if not contrat:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Contrat introuvable")
+    await db.delete(contrat)
+    await log_audit(db, user.id, "DELETE", "contrat_prestataire", contrat_id, {"libelle": contrat.libelle}, None)

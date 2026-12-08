@@ -15,6 +15,7 @@ TYPES_OBJET_PREUVE = (
     "action",
     "document",
     "aipd",
+    "prestataire",
 )
 
 

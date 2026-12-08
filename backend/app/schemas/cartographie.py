@@ -140,10 +140,115 @@ class VueRead(ORMModel):
     contenu_json: str
 
 
+class PrestataireCreate(BaseModel):
+    nom: str = Field(max_length=200)
+    type: str = "autre"
+    contact_nom: str | None = None
+    contact_email: str | None = None
+    contact_tel: str | None = None
+    pays: str | None = None
+    criticite: str = "moyenne"
+    pas_statut: str = "non_lance"
+    pas_date: str | None = None
+    pas_prochaine_revision: str | None = None
+    pas_notes: str | None = None
+    notes: str | None = None
+    si_ids: list[int] = []
+
+
+class PrestataireUpdate(BaseModel):
+    nom: str | None = None
+    type: str | None = None
+    contact_nom: str | None = None
+    contact_email: str | None = None
+    contact_tel: str | None = None
+    pays: str | None = None
+    criticite: str | None = None
+    pas_statut: str | None = None
+    pas_date: str | None = None
+    pas_prochaine_revision: str | None = None
+    pas_notes: str | None = None
+    notes: str | None = None
+    si_ids: list[int] | None = None
+
+
+class AlerteContrat(BaseModel):
+    contrat_id: int
+    libelle: str
+    type: str
+    date_fin: str | None
+    jours_restants: int | None
+
+
+class PrestataireRead(ORMModel):
+    id: int
+    nom: str
+    type: str
+    contact_nom: str | None
+    contact_email: str | None
+    contact_tel: str | None
+    pays: str | None
+    criticite: str
+    pas_statut: str
+    pas_date: str | None
+    pas_prochaine_revision: str | None
+    pas_notes: str | None
+    notes: str | None
+    si_ids: list[int] = []
+    # Compteurs calculés côté API (statistiques du portefeuille fournisseur)
+    nb_contrats: int = 0
+    nb_licences: int = 0
+    nb_maintenances: int = 0
+    montant_annuel_total: float = 0
+    # Contrats actifs arrivant à échéance dans les 90 jours (ou échus non soldés)
+    alertes: list[AlerteContrat] = []
+
+
+class ContratCreate(BaseModel):
+    libelle: str = Field(max_length=200)
+    type: str = "contrat"
+    numero: str | None = None
+    date_debut: str | None = None
+    date_fin: str | None = None
+    renouvellement_auto: bool = False
+    montant_annuel: float = 0
+    statut: str = "actif"
+    notes: str | None = None
+
+
+class ContratUpdate(BaseModel):
+    libelle: str | None = None
+    type: str | None = None
+    numero: str | None = None
+    date_debut: str | None = None
+    date_fin: str | None = None
+    renouvellement_auto: bool | None = None
+    montant_annuel: float | None = None
+    statut: str | None = None
+    notes: str | None = None
+
+
+class ContratRead(ORMModel):
+    id: int
+    prestataire_id: int
+    libelle: str
+    type: str
+    numero: str | None
+    date_debut: str | None
+    date_fin: str | None
+    renouvellement_auto: bool
+    montant_annuel: float
+    statut: str
+    notes: str | None
+    jours_restants: int | None = None
+
+
 __all__ = [
     "ApplicationCreate", "ApplicationUpdate", "ApplicationRead",
     "EquipementCreate", "EquipementUpdate", "EquipementRead",
     "FluxCreate", "FluxUpdate", "FluxRead",
     "VueCreate", "VueUpdate", "VueRead",
+    "PrestataireCreate", "PrestataireUpdate", "PrestataireRead",
+    "ContratCreate", "ContratUpdate", "ContratRead", "AlerteContrat",
     "CRITICITES_APPLICATION", "TYPES_EQUIPEMENT", "TYPES_VUE",
 ]
