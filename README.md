@@ -3,8 +3,9 @@
 Outil intégré de pilotage DSI pour établissements de santé et médico-sociaux :
 portefeuille projets (Gantt, charges, budgets), plan d'actions central, certification HAS,
 conformité NIS2 / ISO 27001 / HDS / ANSSI / CIS, registre des risques, GED avec versionning,
-preuves d'audit, cartographie applicative / technique / des flux, tableaux de bord DSI / RSSI / Direction,
-exports Excel-PDF-Word et sauvegardes `backup.zip`.
+preuves d'audit, cartographie applicative / technique / des flux et fournisseurs (contrats, PAS),
+brique RGPD (AIPD, autorisations spécifiques, chartes), vues Kanban, MFA TOTP,
+tableaux de bord DSI / RSSI / Direction, exports Excel-PDF-Word et sauvegardes `backup.zip`.
 
 Conçu pour fonctionner **100 % hors ligne** sur un poste Windows 11 (ou sous Docker), avec une base SQLite,
 et migrable ultérieurement vers PostgreSQL + serveur centralisé.
