@@ -28,6 +28,7 @@ from app.models.ged import CategorieGed, Document, DocumentVersion
 from app.models.preuve import Preuve, PreuveLien
 from app.models.rgpd import (
     Aipd,
+    AipdMesure,
     AipdRisque,
     Autorisation,
     AutorisationEtape,
@@ -54,6 +55,7 @@ __all__ = [
     "Tache",
     "Aipd",
     "AipdRisque",
+    "AipdMesure",
     "Autorisation",
     "AutorisationEtape",
     "Charte",

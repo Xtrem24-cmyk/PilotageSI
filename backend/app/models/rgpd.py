@@ -78,6 +78,44 @@ class AipdRisque(Base, TimestampMixin):
         return self.gravite_residuelle * self.vraisemblance_residuelle
 
 
+class AipdMesure(Base, TimestampMixin):
+    """Mesure de protection attachée à une AIPD (issue du catalogue ou libre)."""
+
+    __tablename__ = "aipd_mesure"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    aipd_id: Mapped[int] = mapped_column(ForeignKey("aipd.id", ondelete="CASCADE"), index=True)
+    libelle: Mapped[str] = mapped_column(String(300))
+    type: Mapped[str] = mapped_column(String(20), default="technique", server_default="technique", index=True)
+    statut: Mapped[str] = mapped_column(String(20), default="prevue", server_default="prevue", index=True)
+    description: Mapped[str | None] = mapped_column(Text)
+    responsable: Mapped[str | None] = mapped_column(String(200))
+
+
+# Catalogue des mesures standards proposées à la sélection (CNIL / ANSSI)
+CATALOGUE_MESURES_AIPD = (
+    "Minimisation des données collectées",
+    "Durée de conservation limitée et purges automatiques",
+    "Chiffrement des données au repos",
+    "Chiffrement des données en transit (TLS)",
+    "Authentification forte (MFA)",
+    "Gestion fine des habilitations (moindre privilège)",
+    "Journalisation des accès et consultations",
+    "Cloisonnement / segmentation des environnements",
+    "Pseudonymisation ou anonymisation des données",
+    "Sauvegardes chiffrées testées régulièrement",
+    "Procédure de gestion des droits d'accès (entrée/mobilité/sortie)",
+    "Information des personnes concernées (mention légale)",
+    "Contrat de sous-traitance (article 28 RGPD) signé",
+    "Clause de localisation des données (hébergement HDS/UE)",
+    "Sensibilisation et formation des utilisateurs",
+    "Procédure en cas de violation de données (notification 72 h)",
+    "Hébergement certifié HDS",
+    "Plan de sécurisation fournisseur (PAS) à jour",
+    "Tests d'intrusion / audit de sécurité périodiques",
+)
+
+
 class Autorisation(Base, TimestampMixin):
     """Autorisation spécifique soumise à un workflow de validation (IA, accès répertoires, serveurs…)."""
 
@@ -156,6 +194,6 @@ class CharteAcceptation(Base):
 Index("idx_autorisation_type_statut", Autorisation.type, Autorisation.statut)
 
 __all__ = [
-    "Aipd", "AipdRisque", "Autorisation", "AutorisationEtape", "Charte", "CharteAcceptation",
+    "Aipd", "AipdRisque", "AipdMesure", "CATALOGUE_MESURES_AIPD", "Autorisation", "AutorisationEtape", "Charte", "CharteAcceptation",
     "TYPES_AUTORISATION", "STATUTS_AIPD", "RISQUES_RESIDUELS", "STATUTS_AUTORISATION", "STATUTS_ETAPE",
 ]

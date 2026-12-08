@@ -10,13 +10,14 @@ from app.core.deps import DbDep, UserDep, require_roles
 from app.core.config import settings
 from app.models.ged import CategorieGed, Document, DocumentVersion
 from app.models.rgpd import (
-    Aipd, AipdRisque, Autorisation, AutorisationEtape, Charte, CharteAcceptation,
+    Aipd, AipdMesure, AipdRisque, CATALOGUE_MESURES_AIPD, Autorisation, AutorisationEtape, Charte, CharteAcceptation,
 )
 from app.models.si import Utilisateur
 from app.schemas.ged import DocumentRead
 from app.schemas.rgpd import (
     AipdCreate, AipdRead, AipdRisqueCreate, AipdRisqueRead, AipdRisqueUpdate, AipdUpdate,
     AutorisationCreate, AutorisationEtapeRead, AutorisationRead, AutorisationUpdate, CharteAcceptationRead,
+    AipdMesureCreate, AipdMesureRead, AipdMesureUpdate,
     CharteCreate, CharteRead, CharteUpdate, EtapeTraitementIn, LiaisonDocumentsIn, RevoquerIn,
 )
 from app.services.si_service import filtre_si, get_si_ids, log_audit, set_si_ids
@@ -184,6 +185,19 @@ async def supprimer_aipd(aipd_id: int, db: DbDep, user: UserDep):
     await log_audit(db, user.id, "DELETE", "aipd", aipd_id, {"titre": aipd.titre}, None)
 
 
+@router.get("/aipds/{aipd_id}/risques", response_model=list[AipdRisqueRead])
+async def liste_risques_aipd(aipd_id: int, db: DbDep):
+    """Risques analysés dans une AIPD (sans cet endpoint, le catch-all SPA
+    renvoyait l'index.html en 200 et le frontend recevait un Blob au lieu d'une liste)."""
+    aipd = await db.get(Aipd, aipd_id)
+    if not aipd:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "AIPD introuvable")
+    risques = (await db.scalars(
+        select(AipdRisque).where(AipdRisque.aipd_id == aipd_id).order_by(AipdRisque.id)
+    )).all()
+    return [AipdRisqueRead.model_validate(r, from_attributes=True) for r in risques]
+
+
 @router.post("/aipds/{aipd_id}/risques", response_model=AipdRisqueRead, status_code=201)
 async def ajouter_risque_aipd(aipd_id: int, payload: AipdRisqueCreate, db: DbDep, user: UserDep):
     aipd = await db.get(Aipd, aipd_id)
@@ -277,6 +291,56 @@ async def lier_documents_aipd(aipd_id: int, payload: LiaisonDocumentsIn, *, db: 
         data.si_ids = await get_si_ids(db, "document", doc.id)
         documents.append(data)
     return documents
+
+
+@router.get("/aipds/{aipd_id}/mesures", response_model=list[AipdMesureRead])
+async def liste_mesures_aipd(aipd_id: int, db: DbDep):
+    """Mesures de protection de l'AIPD."""
+    aipd = await db.get(Aipd, aipd_id)
+    if not aipd:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "AIPD introuvable")
+    mesures = (await db.scalars(
+        select(AipdMesure).where(AipdMesure.aipd_id == aipd_id).order_by(AipdMesure.id)
+    )).all()
+    return [AipdMesureRead.model_validate(m, from_attributes=True) for m in mesures]
+
+
+@router.get("/mesures/catalogue")
+async def catalogue_mesures(db: DbDep):
+    """Catalogue des mesures standards (CNIL / ANSSI) proposées à la sélection."""
+    return {"mesures": list(CATALOGUE_MESURES_AIPD)}
+
+
+@router.post("/aipds/{aipd_id}/mesures", response_model=AipdMesureRead, status_code=201)
+async def ajouter_mesure_aipd(aipd_id: int, payload: AipdMesureCreate, db: DbDep, user: UserDep):
+    aipd = await db.get(Aipd, aipd_id)
+    if not aipd:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "AIPD introuvable")
+    mesure = AipdMesure(aipd_id=aipd_id, **payload.model_dump())
+    db.add(mesure)
+    await db.flush()
+    await log_audit(db, user.id, "CREATE", "aipd_mesure", mesure.id, {"libelle": mesure.libelle, "aipd_id": aipd_id}, None)
+    return AipdMesureRead.model_validate(mesure, from_attributes=True)
+
+
+@router.patch("/mesures/{mesure_id}", response_model=AipdMesureRead)
+async def modifier_mesure(mesure_id: int, payload: AipdMesureUpdate, db: DbDep, user: UserDep):
+    mesure = await db.get(AipdMesure, mesure_id)
+    if not mesure:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Mesure introuvable")
+    for champ, valeur in payload.model_dump(exclude_unset=True).items():
+        setattr(mesure, champ, valeur)
+    await log_audit(db, user.id, "UPDATE", "aipd_mesure", mesure_id, None, None)
+    return AipdMesureRead.model_validate(mesure, from_attributes=True)
+
+
+@router.delete("/mesures/{mesure_id}", status_code=204)
+async def supprimer_mesure(mesure_id: int, db: DbDep, user: UserDep):
+    mesure = await db.get(AipdMesure, mesure_id)
+    if not mesure:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Mesure introuvable")
+    await db.delete(mesure)
+    await log_audit(db, user.id, "DELETE", "aipd_mesure", mesure_id, {"libelle": mesure.libelle}, None)
 
 
 # ---------------------------------------------------------------- Autorisations

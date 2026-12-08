@@ -14,6 +14,7 @@ __all__ = [
     "AipdCreate", "AipdUpdate", "AipdRead", "AipdRisqueCreate", "AipdRisqueUpdate", "AipdRisqueRead",
     "AutorisationCreate", "AutorisationUpdate", "AutorisationRead", "EtapeTraitementIn", "RevoquerIn",
     "AutorisationEtapeRead", "CharteCreate", "CharteUpdate", "CharteRead", "CharteAcceptationRead",
+    "AipdMesureCreate", "AipdMesureUpdate", "AipdMesureRead",
     "LiaisonDocumentsIn",
 ]
 
@@ -68,6 +69,32 @@ class AipdRead(ORMModel):
     nb_risques: int = 0
     criticite_max: int = 0
     si_ids: list[int] = []
+
+
+class AipdMesureCreate(BaseModel):
+    libelle: str = Field(max_length=300)
+    type: str = "technique"
+    statut: str = "prevue"
+    description: str | None = None
+    responsable: str | None = None
+
+
+class AipdMesureUpdate(BaseModel):
+    libelle: str | None = None
+    type: str | None = None
+    statut: str | None = None
+    description: str | None = None
+    responsable: str | None = None
+
+
+class AipdMesureRead(ORMModel):
+    id: int
+    aipd_id: int
+    libelle: str
+    type: str
+    statut: str
+    description: str | None
+    responsable: str | None
 
 
 class LiaisonDocumentsIn(BaseModel):

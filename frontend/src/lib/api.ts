@@ -54,7 +54,10 @@ async function request<T>(method: string, url: string, body?: unknown, isForm = 
   if (response.status === 204) return undefined as T;
   const contentType = response.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) return (await response.json()) as T;
-  return (await response.blob()) as unknown as T;
+  // Réponse 200 non JSON (ex. catch-all SPA renvoyant index.html pour une route
+  // API inconnue) : lever une erreur claire plutôt que renvoyer un Blob qui
+  // provoquait un crash « a.map is not a function » dans les composants.
+  throw new ApiError(response.status, "Réponse inattendue du serveur (route API introuvable)");
 }
 
 export const api = {
