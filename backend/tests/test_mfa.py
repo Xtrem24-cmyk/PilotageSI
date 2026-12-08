@@ -71,3 +71,67 @@ def test_mfa_cycle_complet(client, auth_headers):
     assert r.status_code == 200
     me = client.get("/api/v1/auth/me", headers=auth_headers).json()
     assert me["otp_actif"] is False
+
+
+def test_mfa_admin_pour_autre_utilisateur(client, auth_headers):
+    """Un dsi/rssi active le MFA d'un autre utilisateur ; la liste /utilisateurs reflète otp_actif."""
+    # Création d'un utilisateur simple
+    r = client.post(
+        "/api/v1/utilisateurs",
+        headers=auth_headers,
+        json={"email": "agent@local", "nom": "Agent", "mot_de_passe": "MotDePasse!2026", "role": "utilisateur", "si_ids": []},
+    )
+    assert r.status_code == 201, r.text
+    uid = r.json()["id"]
+
+    # Activation par l'admin (chemin /{utilisateur_id})
+    r = client.post(f"/api/v1/auth/mfa/activer/{uid}", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    secret = r.json()["secret"]
+
+    # La liste admin affiche otp_actif False avant confirmation
+    lu = next(u for u in client.get("/api/v1/utilisateurs", headers=auth_headers).json() if u["id"] == uid)
+    assert lu["otp_actif"] is False
+
+    # Connexion de l'utilisateur : pas encore de MFA exigé
+    r = client.post("/api/v1/auth/login", json={"email": "agent@local", "mot_de_passe": "MotDePasse!2026"})
+    assert r.status_code == 200 and r.json()["mfa_requis"] is False
+
+    # Confirmation par code valide
+    import time
+
+    code = _code(secret, int(time.time()) // 30)
+    r = client.post(f"/api/v1/auth/mfa/confirmer/{uid}", headers=auth_headers, json={"code": code})
+    assert r.status_code == 200, r.text
+
+    # La liste admin affiche désormais otp_actif True
+    lu = next(u for u in client.get("/api/v1/utilisateurs", headers=auth_headers).json() if u["id"] == uid)
+    assert lu["otp_actif"] is True
+
+    # Connexion de l'utilisateur : MFA exigé puis code accepté
+    r = client.post("/api/v1/auth/login", json={"email": "agent@local", "mot_de_passe": "MotDePasse!2026"})
+    assert r.json()["mfa_requis"] is True
+    pre_auth = r.json()["access_token"]
+    code = _code(secret, int(time.time()) // 30)
+    r = client.post("/api/v1/auth/mfa/verifier", json={"pre_auth": pre_auth, "code": code})
+    assert r.status_code == 200, r.text
+
+    # Un rôle non autorisé ne peut pas gérer le MFA d'autrui (connexion complète de l'agent d'abord)
+    r = client.post("/api/v1/auth/login", json={"email": "agent@local", "mot_de_passe": "MotDePasse!2026"})
+    pre_auth = r.json()["access_token"]
+    code = _code(secret, int(time.time()) // 30)
+    r = client.post("/api/v1/auth/mfa/verifier", json={"pre_auth": pre_auth, "code": code})
+    jeton_agent = r.json()["access_token"]
+    entetes_agent = {"Authorization": f"Bearer {jeton_agent}"}
+    admin_id = client.get("/api/v1/auth/me", headers=auth_headers).json()["id"]
+    r = client.post(f"/api/v1/auth/mfa/activer/{admin_id}", headers=entetes_agent)
+    assert r.status_code == 403
+    # … mais il peut gérer son propre MFA
+    r = client.post("/api/v1/auth/mfa/activer", headers=entetes_agent)
+    assert r.status_code == 200
+    r = client.post("/api/v1/auth/mfa/desactiver", headers=entetes_agent)
+    assert r.status_code == 200
+
+    # Nettoyage : désactivation par l'admin
+    r = client.post(f"/api/v1/auth/mfa/desactiver/{uid}", headers=auth_headers)
+    assert r.status_code == 200
