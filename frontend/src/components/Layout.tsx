@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   AlertTriangle, Award, Building2, ClipboardCheck, FileSearch, FolderKanban,
-  FolderOpen, LayoutDashboard, ListChecks, Network, Settings, ShieldCheck,
+  FolderOpen, LayoutDashboard, ListChecks, Network, Scale, Settings, ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, Input, Modal } from "@/components/ui";
@@ -23,6 +23,7 @@ const LIENS = [
   { to: "/ged", label: "GED", Icone: FolderOpen },
   { to: "/preuves", label: "Preuves", Icone: ClipboardCheck },
   { to: "/cartographie", label: "Cartographie", Icone: Network },
+  { to: "/rgpd", label: "RGPD", Icone: Scale },
   { to: "/admin", label: "Administration", Icone: Settings },
 ];
 
@@ -88,11 +89,11 @@ export default function Layout() {
             <LienNav key={l.to} lien={l} />
           ))}
           <div className="mb-1 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Sécurité &amp; conformité</div>
-          {LIENS.slice(4, 11).map((l) => (
+          {LIENS.slice(4, 12).map((l) => (
             <LienNav key={l.to} lien={l} />
           ))}
           <div className="mb-1 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Système</div>
-          {LIENS.slice(11).map((l) => (
+          {LIENS.slice(12).map((l) => (
             <LienNav key={l.to} lien={l} />
           ))}
         </nav>

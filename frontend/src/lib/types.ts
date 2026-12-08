@@ -263,3 +263,89 @@ export interface DirectionDashboard {
   conformite_nis2: TauxParSi[];
   avancement_projets_moyen: number;
 }
+
+// ------------------------------------------------------------------ RGPD
+
+export interface AipdRisque {
+  id: number;
+  aipd_id: number;
+  nom: string;
+  description: string | null;
+  gravite: number;
+  vraisemblance: number;
+  criticite: number;
+  mesures_prevues: string | null;
+  mesures_appliquees: string | null;
+  gravite_residuelle: number | null;
+  vraisemblance_residuelle: number | null;
+  criticite_residuelle: number | null;
+}
+
+export interface Aipd {
+  id: number;
+  titre: string;
+  traitement: string | null;
+  description: string | null;
+  responsable_id: number | null;
+  responsable_nom: string | null;
+  statut: string;
+  risque_residuel: string | null;
+  consultation_cnil: boolean;
+  mesures: string | null;
+  date_validation: string | null;
+  document_id: number | null;
+  document_titre: string | null;
+  nb_risques: number;
+  criticite_max: number;
+  si_ids: number[];
+}
+
+export interface AutorisationEtape {
+  id: number;
+  autorisation_id: number;
+  ordre: number;
+  nom: string;
+  statut: string;
+  valideur_id: number | null;
+  valideur_nom: string | null;
+  commentaire: string | null;
+  traite_le: string | null;
+}
+
+export interface Autorisation {
+  id: number;
+  titre: string;
+  type: string;
+  description: string | null;
+  beneficiaire: string | null;
+  demandeur_id: number | null;
+  demandeur_nom: string | null;
+  statut: string;
+  date_expiration: string | null;
+  valideur_id: number | null;
+  commentaire_decision: string | null;
+  date_decision: string | null;
+  etapes: AutorisationEtape[];
+  si_ids: number[];
+}
+
+export interface Charte {
+  id: number;
+  titre: string;
+  version: string;
+  description: string | null;
+  obligatoire: boolean;
+  date_application: string | null;
+  document_id: number | null;
+  document_titre: string | null;
+  nb_acceptations: number;
+  si_ids: number[];
+}
+
+export interface CharteAcceptation {
+  id: number;
+  charte_id: number;
+  utilisateur_id: number;
+  utilisateur_nom: string | null;
+  accepte_le: string;
+}

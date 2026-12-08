@@ -58,6 +58,8 @@ CATEGORIES_GED = [
     ("CONTRATS", "Contrats"),
     ("AUDITS", "Audits"),
     ("PREUVES", "Preuves"),
+    ("RGPD", "RGPD"),
+    ("CHARTES", "Chartes"),
 ]
 
 NIS2_MESURES = [
@@ -246,8 +248,12 @@ async def seed(db: AsyncSession) -> None:
         for niveau, libelle, description in ECHUELLE_VRAISEMBLANCE:
             db.add(EchelleVraisemblance(niveau=niveau, libelle=libelle, description=description))
 
-    if not await _existe(db, CategorieGed):
-        for code, nom in CATEGORIES_GED:
+    # Seed idempotent par catégorie : ajoute seulement les codes manquants
+    # (une base existante ne possède pas encore RGPD / CHARTES).
+    result_cat = await db.execute(select(CategorieGed.code))
+    codes_existants = {row[0] for row in result_cat.all()}
+    for code, nom in CATEGORIES_GED:
+        if code not in codes_existants:
             db.add(CategorieGed(nom=nom, code=code))
 
     if not await _existe(db, ReferentielConformite):

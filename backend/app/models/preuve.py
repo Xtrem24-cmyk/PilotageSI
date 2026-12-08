@@ -14,6 +14,7 @@ TYPES_OBJET_PREUVE = (
     "audit",
     "action",
     "document",
+    "aipd",
 )
 
 
