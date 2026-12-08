@@ -196,10 +196,10 @@ function FormulaireRisque({ open, onClose, onEnregistre }: { open: boolean; onCl
         <Field label="Propriétaire du risque"><Input value={form.proprietaire} onChange={(e) => setForm({ ...form, proprietaire: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label={`Impact : ${form.impact}`}>
-            <input type="range" min={1} max={5} value={form.impact} onChange={(e) => setForm({ ...form, impact: Number(e.target.value) })} className="w-full" />
+            <input type="range" min={1} max={4} value={form.impact} onChange={(e) => setForm({ ...form, impact: Number(e.target.value) })} className="w-full" />
           </Field>
           <Field label={`Vraisemblance : ${form.vraisemblance}`}>
-            <input type="range" min={1} max={5} value={form.vraisemblance} onChange={(e) => setForm({ ...form, vraisemblance: Number(e.target.value) })} className="w-full" />
+            <input type="range" min={1} max={4} value={form.vraisemblance} onChange={(e) => setForm({ ...form, vraisemblance: Number(e.target.value) })} className="w-full" />
           </Field>
         </div>
         <div className="rounded-md bg-slate-50 px-3 py-2 text-sm">
@@ -317,10 +317,10 @@ function DetailRisque({ risque, onClose, onEnregistre }: { risque: Risque | null
                 </Select>
               </Field>
               <Field label={`Impact : ${form.impact}`}>
-                <input type="range" min={1} max={5} value={form.impact} onChange={(e) => setForm({ ...form, impact: Number(e.target.value) })} className="w-full" />
+                <input type="range" min={1} max={4} value={form.impact} onChange={(e) => setForm({ ...form, impact: Number(e.target.value) })} className="w-full" />
               </Field>
               <Field label={`Vraisemblance : ${form.vraisemblance}`}>
-                <input type="range" min={1} max={5} value={form.vraisemblance} onChange={(e) => setForm({ ...form, vraisemblance: Number(e.target.value) })} className="w-full" />
+                <input type="range" min={1} max={4} value={form.vraisemblance} onChange={(e) => setForm({ ...form, vraisemblance: Number(e.target.value) })} className="w-full" />
               </Field>
               <Field label="Traitement">
                 <Select value={form.traitement} onChange={(e) => setForm({ ...form, traitement: e.target.value })}>
