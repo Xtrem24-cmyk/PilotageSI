@@ -267,10 +267,11 @@ def test_cycle_charte_avec_document_et_acceptations(client, auth_headers):
     assert len(acceptations) == 1
     assert acceptations[0]["utilisateur_nom"] is not None
 
-    # Utilisateurs n'ayant pas accepté : aucun dans les tests (admin seul et a accepté)
+    # Utilisateurs n'ayant pas accepté : l'admin a accepté, il n'y figure pas
+    # (d'autres utilisateurs actifs créés par d'autres tests peuvent y figurer)
     reponse = client.get(f"/api/v1/rgpd/chartes/{charte_id}/manquantes", headers=h)
     assert reponse.status_code == 200
-    assert reponse.json() == []
+    assert all(u["email"] != "admin@local" for u in reponse.json())
 
     # Suppression de la charte
     reponse = client.delete(f"/api/v1/rgpd/chartes/{charte_id}", headers=h)
