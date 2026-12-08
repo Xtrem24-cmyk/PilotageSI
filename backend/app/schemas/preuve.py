@@ -34,6 +34,8 @@ class PreuveRead(ORMModel):
     document_id: int | None = None
     si_ids: list[int] = []
     document_titre: str | None = None
+    # Origine de la preuve : type du premier objet rattaché (projet, critere_has, exigence, risque, audit…)
+    origine: str | None = None
 
 
 class LienIn(BaseModel):

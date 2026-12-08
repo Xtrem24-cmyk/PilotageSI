@@ -30,6 +30,10 @@ class ConformiteTaux(BaseModel):
     si_id: int
     taux: float | None
     par_statut: dict[str, int]
+    conforme: int = 0
+    partiellement_conforme: int = 0
+    non_conforme: int = 0
+    non_evalue: int = 0
 
 
 __all__ = ["EvaluationHasIn", "EvaluationHasRead", "ConformiteTaux", "STATUTS_EVALUATION_HAS", "Field"]

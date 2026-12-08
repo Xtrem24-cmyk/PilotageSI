@@ -24,6 +24,10 @@ async def _preuve_read(db, preuve: Preuve) -> PreuveRead:
         document = await db.get(Document, preuve.document_id)
         if document:
             data.document_titre = document.titre
+    premier_lien = (await db.scalars(
+        select(PreuveLien).where(PreuveLien.preuve_id == preuve.id).limit(1)
+    )).first()
+    data.origine = premier_lien.objet_type if premier_lien else None
     return data
 
 

@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import type { Projet } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import Kanban from "@/components/Kanban";
 import { PRIORITES, STATUTS_PROJET, dateFr, euros, libelle } from "@/lib/format";
 import { useSis, siQuery } from "@/hooks/useSis";
 
@@ -16,6 +17,13 @@ const COULEUR_STATUT: Record<string, string> = {
   annule: "bg-slate-100 text-slate-400",
 };
 
+const COULEUR_PRIORITE: Record<string, string> = {
+  basse: "bg-slate-100 text-slate-600",
+  moyenne: "bg-blue-100 text-blue-800",
+  haute: "bg-orange-100 text-orange-800",
+  critique: "bg-red-100 text-red-800",
+};
+
 export default function Projets() {
   const { siActif } = useSis();
   const [projets, setProjets] = useState<Projet[] | null>(null);
@@ -23,6 +31,8 @@ export default function Projets() {
   const [statut, setStatut] = useState("");
   const [creation, setCreation] = useState(false);
   const [edition, setEdition] = useState<Projet | null>(null);
+  const [vue, setVue] = useState<"tableau" | "kanban">("tableau");
+  const [groupe, setGroupe] = useState<"statut" | "priorite">("statut");
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -33,6 +43,16 @@ export default function Projets() {
   }, [siActif, statut]);
 
   useEffect(charger, [charger]);
+
+  async function deplacer(p: Projet, colonne: string) {
+    try {
+      if (groupe === "priorite") await api.patch(`/projets/${p.id}`, { priorite: colonne });
+      else await api.patch(`/projets/${p.id}`, { statut: colonne });
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
 
   const colonnes = [
     { key: "code", header: "Code", render: (p: Projet) => <span className="font-mono text-2xs">{p.code}</span> },
@@ -69,6 +89,30 @@ export default function Projets() {
         }
       />
       <ErrorBanner message={erreur} />
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="flex overflow-hidden rounded-md border border-border">
+          <button
+            className={`px-3 py-1.5 text-sm ${vue === "tableau" ? "bg-primary text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
+            onClick={() => setVue("tableau")}
+          >
+            Tableau
+          </button>
+          <button
+            className={`px-3 py-1.5 text-sm ${vue === "kanban" ? "bg-primary text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
+            onClick={() => setVue("kanban")}
+          >
+            Kanban
+          </button>
+        </div>
+        {vue === "kanban" && (
+          <Field label="Colonnes">
+            <Select value={groupe} onChange={(e) => setGroupe(e.target.value as "statut" | "priorite")} className="w-40">
+              <option value="statut">Par statut</option>
+              <option value="priorite">Par priorité</option>
+            </Select>
+          </Field>
+        )}
+      </div>
       <Card className="mb-4">
         <div className="flex items-end gap-3">
           <Field label="Statut">
@@ -80,9 +124,47 @@ export default function Projets() {
           <span className="pb-2 text-2xs text-slate-400">{projets?.length ?? 0} projet(s)</span>
         </div>
       </Card>
-      <Card>
-        {projets == null ? <Spinner /> : <DataTable columns={colonnes} rows={projets} keyOf={(p) => p.id} />}
-      </Card>
+      {vue === "kanban" ? (
+        projets == null ? (
+          <Spinner />
+        ) : (
+          <Card>
+            <Kanban
+              colonnes={(groupe === "priorite" ? PRIORITES : STATUTS_PROJET).map((s) => ({
+                cle: s,
+                titre: libelle(s),
+                classe: groupe === "priorite" ? COULEUR_PRIORITE[s] : COULEUR_STATUT[s],
+              }))}
+              cartes={projets}
+              cleColonne={(p) => (groupe === "priorite" ? p.priorite : p.statut)}
+              carte={(p) => (
+                <div className="space-y-1">
+                  <Link className="font-medium leading-snug text-primary hover:underline" to={`/projets/${p.id}`} onClick={(e) => e.stopPropagation()}>
+                    {p.nom}
+                  </Link>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {groupe !== "statut" && <Badge className={COULEUR_STATUT[p.statut] ?? ""}>{libelle(p.statut)}</Badge>}
+                    {groupe !== "priorite" && <Badge className={COULEUR_PRIORITE[p.priorite] ?? ""}>{libelle(p.priorite)}</Badge>}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="h-1.5 w-16 overflow-hidden rounded bg-slate-200">
+                      <div className="h-full bg-primary" style={{ width: `${p.avancement}%` }} />
+                    </div>
+                    <span className="text-2xs text-slate-500">{p.avancement} %</span>
+                  </div>
+                  <div className="text-2xs text-slate-400">{euros(p.budget_prevu)}</div>
+                </div>
+              )}
+              onDepot={deplacer}
+              onClicCarte={(p) => setEdition(p)}
+            />
+          </Card>
+        )
+      ) : (
+        <Card>
+          {projets == null ? <Spinner /> : <DataTable columns={colonnes} rows={projets} keyOf={(p) => p.id} />}
+        </Card>
+      )}
       <FormulaireProjet open={creation} onClose={() => setCreation(false)} onEnregistre={charger} />
       <FormulaireProjet open={edition != null} initial={edition} onClose={() => setEdition(null)} onEnregistre={charger} />
       {/* Les projets ne sont pas supprimables : utiliser le statut « annulé » */}

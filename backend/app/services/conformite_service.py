@@ -30,6 +30,22 @@ def taux_conformite(statuts: list[str]) -> float | None:
     return round(score / len(evaluable) * 100, 1)
 
 
+def taux_conformite_has(statuts: list[str]) -> float | None:
+    """Taux HAS : (conforme + 0,5 × partiellement_conforme) / évalués × 100.
+
+    Contrairement au taux NIS2, les statuts HAS sont conforme / partiellement_conforme
+    / non_conforme (non_evalue n'entre pas dans le calcul).
+    """
+    evaluable = [s for s in statuts if s in ("conforme", "partiellement_conforme", "non_conforme")]
+    if not evaluable:
+        return None
+    score = sum(
+        1.0 if s == "conforme" else TAUX_PARTIEL if s == "partiellement_conforme" else 0.0
+        for s in evaluable
+    )
+    return round(score / len(evaluable) * 100, 1)
+
+
 def taux_maturite(maturites: list[int | None]) -> float | None:
     vals = [m for m in maturites if m is not None]
     if not vals:
