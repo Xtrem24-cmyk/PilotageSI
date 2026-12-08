@@ -5,7 +5,7 @@ import type { SI, Utilisateur } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 import { ROLES } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
-import { QRCodeSVG } from "qrcode.react";
+import QrCode from "@/components/QrCode";
 
 interface Journal {
   id: number;
@@ -470,7 +470,7 @@ function ModaleMfa({ utilisateur, onClose, onEnregistre }: {
           </p>
           <div className="flex items-center gap-4">
             <div className="rounded-md border border-border bg-white p-2">
-              <QRCodeSVG value={otpauthUri} size={148} marginSize={0} />
+              <QrCode value={otpauthUri} size={148} />
             </div>
             <div className="min-w-0 flex-1">
               <div className="break-all rounded-md border border-border bg-slate-50 p-2 font-mono text-sm">{secret}</div>
