@@ -48,6 +48,7 @@ colonne enregistre immédiatement le changement (par exemple passer une action �
 | **Conformité (NIS2)** | Référentiels NIS2, ISO 27001, HDS, ANSSI, CIS Controls. Évaluation par mesure (Applicable, Mis en œuvre, Partiellement, Non mis en œuvre, Non applicable), niveaux de maturité 0 à 5, gap analysis et plan de remédiation, preuves et actions rattachées |
 | **Certification HAS** | Référentiel (chapitres, critères, sous-critères), évaluations Conforme / Partiellement conforme / Non conforme / Non évalué, plans d'actions, preuves. Taux de conformité calculé « conforme + 0,5 × partiellement / évalués » avec code couleur : **vert ≥ 75 %**, **jaune ≥ 50 %**, **rouge < 50 %** (KPI global et taux par chapitre) |
 | **Risques** | Registre (impact × vraisemblance = criticité), scénarios brut/net consultables dans la fiche du risque, matrice heatmap, liste des risques critiques. Chaque risque déclenche des **actions d'atténuation** et des **preuves** (depuis sa fiche, avec pièces jointes vers la GED) ; les rattachements SI sont gérables dans la fiche |
+| **Veille CVE** | Import des bulletins de vulnérabilités du **CERT-FR** (flux RSS en un clic, ou import d'un fichier XML pour un usage 100 % hors ligne, ou saisie manuelle). Chaque bulletin (avis/alerte, référence CERTFR-…, identifiants CVE détectés automatiquement) suit un workflow : **Nouvelle → Non concerné → Concerné → En cours → Traité**, avec responsable, score CVSS, notes d'analyse, **actions** (plan d'actions, origine « Veille CVE ») et **preuves/pièces jointes** intégrées à la GED |
 | **RGPD** | Registre des traitements : **AIPD** (analyse d'impact) avec risques propres et **mesures de protection** issues d'un catalogue de 19 mesures CNIL/ANSSI (ou saisie libre ; statuts prévue / en cours / mise en œuvre / non retenue), documents GED liés à l'AIPD ; **autorisations spécifiques** (IA, accès répertoires, serveurs…) avec workflow d'approbation par étapes ; **chartes** informatiques avec suivi des acceptations |
 | **GED** | Documents catégorisés (HAS, NIS2, Projets, Cartographie, Procédures, Contrats, Audits, Preuves), versionning complet (auteur, date), recherche plein texte, téléchargement, archivage. La sélection d'un **dossier** dans la colonne de gauche filtre immédiatement la liste des fichiers à droite |
 | **Preuves** | Pièces rattachables simultanément à un projet, un critère HAS, une mesure NIS2, un risque, un AIPD ou un audit (relations N:N), fichier + SHA-256. Colonne **Origine** (premier rattachement) avec filtre et recherche ; toutes les colonnes sont **triables** par clic sur l'en-tête |
@@ -70,6 +71,24 @@ Le menu **RGPD** regroupe la gestion de la conformité protection des données :
   les serveurs, etc., avec un **workflow d'approbation par étapes** (demandeur, validateurs,
   décision) ;
 - **Chartes** : chartes informatiques avec suivi des acceptations par utilisateur.
+
+## Veille des vulnérabilités (CERT-FR)
+
+Le menu **Veille CVE** centralise la surveillance des vulnérabilités :
+
+- **Importer le flux CERT-FR** : le backend télécharge le flux RSS officiel
+  (`cert.ssi.gouv.fr/feed/`) et crée les bulletins manquants — l'import est **idempotent**
+  (les bulletins déjà connus sont ignorés, les ré-imports sont sans effet) ;
+- **Importer un fichier XML** : si le poste n'a pas d'accès réseau, enregistrez le flux
+  depuis un poste connecté et déposez le fichier ;
+- **Bulletin manuel** : saisie directe d'une CVE ou d'un avis (référence, identifiants
+  CVE, score CVSS, lien) ;
+- **Traitement** : pour chaque bulletin, qualification en un clic (Non concerné, Concerné,
+  En cours, Traité — la date de traitement est enregistrée), responsable, notes d'analyse ;
+- **Traçabilité** : chaque bulletin déclenche des **actions** dans le plan d'actions
+  (origine « Veille CVE ») et porte ses **preuves** (captures, tickets, captures de déploiement
+  de correctifs) automatiquement intégrées à la GED. Les bulletins sont rattachables aux SI
+  et filtrés par le SI actif.
 
 ## Exports
 
@@ -105,10 +124,10 @@ Un compte peut être limité à certains SI : il ne voit alors que les données 
 
 ```bash
 # Backend
-cd backend && python -m pytest tests/ -v          # 52 tests
+cd backend && python -m pytest tests/ -v          # 57 tests
 
 # Frontend
-cd frontend && npm run test                       # 24 tests
+cd frontend && npm run test                       # 27 tests
 npm run build                                     # vérification TypeScript + build
 
 # CI

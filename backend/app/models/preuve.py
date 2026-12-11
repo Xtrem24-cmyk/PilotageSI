@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import func, CheckConstraint, ForeignKey, Integer, String, Text
+from sqlalchemy import func, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.database import Base
@@ -16,6 +16,7 @@ TYPES_OBJET_PREUVE = (
     "document",
     "aipd",
     "prestataire",
+    "cve",
 )
 
 
@@ -43,13 +44,8 @@ class PreuveLien(Base):
     """Liaison N:N polymorphe : une preuve ↔ plusieurs objets de types différents."""
 
     __tablename__ = "preuve_lien"
-    __table_args__ = (
-        CheckConstraint(
-            "objet_type IN ('projet','critere_has','sous_critere_has','exigence',"
-            "'risque','audit','action','document')",
-            name="type_objet",
-        ),
-    )
+    # Pas de contrainte CHECK SQL : la liste des types évolue (aipd, prestataire, cve…),
+    # la validation se fait applicativement via TYPES_OBJET_PREUVE.
 
     preuve_id: Mapped[int] = mapped_column(ForeignKey("preuve.id", ondelete="CASCADE"), primary_key=True)
     objet_type: Mapped[str] = mapped_column(String(30), primary_key=True)

@@ -18,6 +18,7 @@ import Cartographie from "@/pages/Cartographie";
 import Audits from "@/pages/Audits";
 import Admin from "@/pages/Admin";
 import Rgpd from "@/pages/Rgpd";
+import Veille from "@/pages/Veille";
 
 function Protege() {
   const { me, charge } = useAuth();
@@ -51,6 +52,7 @@ export default function App() {
           <Route path="/audits" element={<Audits />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/rgpd" element={<Rgpd />} />
+          <Route path="/veille" element={<Veille />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -17,6 +17,8 @@ const TYPES_OBJET = [
   { value: "action", label: "Action" },
   { value: "document", label: "Document" },
   { value: "aipd", label: "AIPD" },
+  { value: "prestataire", label: "Prestataire" },
+  { value: "cve", label: "CVE / Veille" },
 ];
 
 const LIBELLE_ORIGINE: Record<string, string> = Object.fromEntries(TYPES_OBJET.map((t) => [t.value, t.label]));
