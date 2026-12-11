@@ -9,12 +9,17 @@ Deux modes d'import complémentaires :
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
 import re
 import urllib.request
 import xml.etree.ElementTree as ET
 from email.utils import parsedate_to_datetime
 
+logger = logging.getLogger(__name__)
+
 URL_FLUX_CERT_FR = "https://www.cert.ssi.gouv.fr/feed/"
+URL_NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 
 RE_CVE = re.compile(r"CVE-\d{4}-\d{4,}", re.IGNORECASE)
 RE_REFERENCE_CERTFR = re.compile(r"(CERTFR-\d{4}-\w{3,4}-\d{3,})", re.IGNORECASE)
@@ -143,3 +148,58 @@ def extraire_cve_ids(*textes: str | None) -> list[str]:
             if ref not in vus:
                 vus.append(ref)
     return vus
+
+
+def extrait_score_nvd(donnees: dict) -> float | None:
+    """Score CVSS de base depuis une réponse de l'API NVD 2.0 (V31, V30 ou V2)."""
+    vulnerabilites = donnees.get("vulnerabilities") or []
+    if not vulnerabilites:
+        return None
+    cve = vulnerabilites[0].get("cve", {})
+    metriques = cve.get("metrics", {})
+    for cle in ("cvssMetricV31", "cvssMetricV30", "cvssMetricV2"):
+        liste = metriques.get(cle) or []
+        if liste:
+            donnees_cvss = liste[0].get("cvssData", {})
+            score = donnees_cvss.get("baseScore")
+            if score is not None:
+                return float(score)
+    return None
+
+
+def score_nvd(cve_id: str, timeout: int = 15) -> float | None:
+    """Score CVSS d'une CVE depuis l'API NVD (appel bloquant, à exécuter dans un thread)."""
+    requete = urllib.request.Request(
+        f"{URL_NVD}?cveId={cve_id}", headers={"User-Agent": "PilotageSI/0.14 (veille CVE)"}
+    )
+    try:
+        with urllib.request.urlopen(requete, timeout=timeout) as reponse:
+            return extrait_score_nvd(json.loads(reponse.read().decode("utf-8")))
+    except Exception as exc:  # noqa: BLE001 — l'enrichissement ne doit jamais casser l'import
+        logger.warning("Score NVD indisponible pour %s : %s", cve_id, exc)
+        return None
+
+
+async def enrichir_scores_async(ids_bulletins: list[int], delai: float = 1.5) -> int:
+    """Complète en arrière-plan le score CVSS des bulletins sans score (première CVE
+    de chacun), via l'API NVD. Pause entre chaque appel pour respecter la limite
+    de débit de l'API publique (5 requêtes / 30 s sans clé)."""
+    from app.core.database import AsyncSessionLocal
+    from app.models.veille import Cve
+
+    completes = 0
+    async with AsyncSessionLocal() as db:
+        for bulletin_id in ids_bulletins:
+            cve = await db.get(Cve, bulletin_id)
+            if cve is None or cve.score is not None or not (cve.cve_ids or "").strip():
+                continue
+            premiere = cve.cve_ids.strip().split()[0]
+            await asyncio.sleep(delai)
+            score = await asyncio.to_thread(score_nvd, premiere)
+            if score is not None:
+                cve.score = score
+                completes += 1
+            await db.commit()
+    if completes:
+        logger.info("Veille CVE : %d score(s) CVSS complété(s) depuis NVD", completes)
+    return completes

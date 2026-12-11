@@ -65,4 +65,8 @@ class ImportResultat(BaseModel):
     total: int
 
 
-__all__ = ["CveCreate", "CveUpdate", "CveRead", "ImportFluxIn", "ImportResultat", "STATUTS_CVE"]
+class CompletionScores(BaseModel):
+    cibles: int
+
+
+__all__ = ["CveCreate", "CveUpdate", "CveRead", "ImportFluxIn", "ImportResultat", "CompletionScores", "STATUTS_CVE"]

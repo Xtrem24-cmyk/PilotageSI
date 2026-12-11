@@ -1,5 +1,7 @@
-"""Tests de la veille CVE : import flux/fichier, traitement, preuves, actions."""
+"""Tests de la veille CVE : import flux/fichier, traitement, preuves, actions, scores."""
 from __future__ import annotations
+
+import pytest
 
 FLUX_RSS = """<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel>
@@ -24,6 +26,49 @@ FLUX_RSS = """<?xml version="1.0" encoding="UTF-8"?>
 </item>
 </channel></rss>
 """
+
+
+@pytest.fixture(autouse=True)
+def _pas_de_reseau_nvd(monkeypatch):
+    """Aucun appel réel à l'API NVD pendant les tests (tâche d'arrière-plan neutralisée)."""
+    async def faux_enrichissement(ids, delai=1.5):
+        return 0
+
+    monkeypatch.setattr("app.api.v1.endpoints.veille.enrichir_scores_async", faux_enrichissement)
+
+
+def test_extrait_score_nvd():
+    from app.services.veille_service import extrait_score_nvd
+
+    v31 = {"vulnerabilities": [{"cve": {"metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 9.8, "baseSeverity": "CRITICAL"}}]}}}]} 
+    assert extrait_score_nvd(v31) == 9.8
+    v30 = {"vulnerabilities": [{"cve": {"metrics": {"cvssMetricV30": [{"cvssData": {"baseScore": 7.1}}]}}}]}
+    assert extrait_score_nvd(v30) == 7.1
+    v2 = {"vulnerabilities": [{"cve": {"metrics": {"cvssMetricV2": [{"cvssData": {"baseScore": 5.0}}]}}}]}
+    assert extrait_score_nvd(v2) == 5.0
+    assert extrait_score_nvd({"vulnerabilities": []}) is None
+    assert extrait_score_nvd({"vulnerabilities": [{"cve": {"metrics": {}}}]}) is None
+
+
+def test_completer_scores_cible_les_bulletins_sans_score(client, auth_headers, monkeypatch):
+    _creer(client, auth_headers, "CVE-2026-77777", titre="Avec CVE", cve_ids="CVE-2026-77777")
+    _creer(client, auth_headers, "CVE-2026-66666", titre="Avec score", cve_ids="CVE-2026-66666", score=4.2)
+    _creer(client, auth_headers, "CERTFR-2026-AVI-0001", titre="Sans CVE")
+
+    recus: list[int] = []
+
+    async def espion(ids, delai=1.5):
+        recus.extend(ids)
+        return 0
+
+    monkeypatch.setattr("app.api.v1.endpoints.veille.enrichir_scores_async", espion)
+    reponse = client.post("/api/v1/cves/completer-scores", json={}, headers=auth_headers)
+    assert reponse.status_code == 200
+    assert reponse.json()["cibles"] == 1
+
+    liste = {c["reference"]: c for c in client.get("/api/v1/cves", headers=auth_headers).json()}
+    cible = next(c for r, c in liste.items() if r == "CVE-2026-77777")
+    assert recus == [cible["id"]]
 
 
 def _creer(client, auth_headers, reference, **kwargs):
