@@ -1,16 +1,17 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, UploadFile, status
 from sqlalchemy import func, or_, select
 
 from app.core.deps import DbDep, UserDep, get_user_si_ids, require_roles
 from app.models.veille import STATUTS_CVE, Cve
 from app.models.si import RattachementSI
-from app.schemas.veille import CveCreate, CveRead, CveUpdate, ImportFluxIn, ImportResultat
+from app.schemas.veille import CveCreate, CveRead, CveUpdate, CompletionScores, ImportFluxIn, ImportResultat
 from app.services.si_service import get_si_ids, log_audit, set_si_ids
 from app.services.veille_service import (
     URL_FLUX_CERT_FR,
     ErreurFlux,
+    enrichir_scores_async,
     extraire_cve_ids,
     parse_flux,
     telecharger_flux_async,
@@ -84,7 +85,7 @@ async def liste_cves(
 
 
 @router.post("", response_model=CveRead, status_code=201)
-async def creer_cve(payload: CveCreate, db: DbDep, user: UserDep):
+async def creer_cve(payload: CveCreate, background: BackgroundTasks, db: DbDep, user: UserDep):
     donnees = payload.model_dump()
     si_ids = donnees.pop("si_ids", [])
     reference = (donnees.get("reference") or "").strip()
@@ -98,6 +99,7 @@ async def creer_cve(payload: CveCreate, db: DbDep, user: UserDep):
     await db.flush()
     await set_si_ids(db, "cve", cve.id, si_ids)
     await log_audit(db, user.id, "CREATE", "cve", cve.id, {"reference": cve.reference}, None)
+    background.add_task(enrichir_scores_async, [cve.id])
     return await _cve_read(db, cve)
 
 
@@ -145,9 +147,11 @@ async def supprimer_cve(cve_id: int, db: DbDep, user: UserDep):
     await log_audit(db, user.id, "DELETE", "cve", cve_id, {"reference": cve.reference}, None)
 
 
-async def _importer_entrees(db, user, entrees: list[dict]) -> ImportResultat:
-    """Insertion idempotente : les références déjà connues sont ignorées."""
+async def _importer_entrees(db, user, entrees: list[dict]) -> tuple[ImportResultat, list[int]]:
+    """Insertion idempotente : les références déjà connues sont ignorées.
+    Retourne le résultat et les identifiants des bulletins nouvellement créés."""
     importes = ignores = 0
+    ids_crees: list[int] = []
     for entree in entrees:
         existant = await db.scalar(select(Cve).where(Cve.reference == entree["reference"]))
         if existant:
@@ -166,30 +170,37 @@ async def _importer_entrees(db, user, entrees: list[dict]) -> ImportResultat:
             statut="nouvelle",
         )
         db.add(cve)
+        ids_crees.append(cve.id)
         importes += 1
     await db.flush()
     await log_audit(
         db, user.id, "CREATE", "veille_import", None,
         {"importes": importes, "ignores": ignores, "total": len(entrees)}, None,
     )
-    return ImportResultat(importes=importes, ignores=ignores, total=len(entrees))
+    return ImportResultat(importes=importes, ignores=ignores, total=len(entrees)), ids_crees
 
 
 @router.post("/importer-flux", response_model=ImportResultat)
-async def importer_flux(payload: ImportFluxIn, db: DbDep, user: UserDep):
-    """Télécharge le flux CERT-FR (ou toute URL RSS/Atom) et crée les bulletins manquants."""
+async def importer_flux(payload: ImportFluxIn, background: BackgroundTasks, db: DbDep, user: UserDep):
+    """Télécharge le flux CERT-FR (ou toute URL RSS/Atom) et crée les bulletins manquants.
+    Les scores CVSS des nouveaux bulletins sont complétés en arrière-plan via l'API NVD."""
     url = (payload.url or "").strip() or URL_FLUX_CERT_FR
     try:
         contenu = await telecharger_flux_async(url)
         entrees = parse_flux(contenu)
     except ErreurFlux as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-    return await _importer_entrees(db, user, entrees)
+    resultat, ids_crees = await _importer_entrees(db, user, entrees)
+    if ids_crees:
+        background.add_task(enrichir_scores_async, ids_crees)
+    return resultat
 
 
 @router.post("/importer-fichier", response_model=ImportResultat)
-async def importer_fichier(fichier: UploadFile, db: DbDep, user: UserDep):
-    """Import hors ligne : déposez le XML du flux (RSS/Atom) enregistré depuis un poste connecté."""
+async def importer_fichier(fichier: UploadFile, background: BackgroundTasks, db: DbDep, user: UserDep):
+    """Import hors ligne : déposez le XML du flux (RSS/Atom) enregistré depuis un poste connecté.
+    Les scores CVSS seront complétés dès qu'un accès réseau sera disponible
+    (bouton « Compléter les scores » ou prochain import du flux)."""
     brut = await fichier.read()
     if not brut:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Fichier vide")
@@ -197,4 +208,25 @@ async def importer_fichier(fichier: UploadFile, db: DbDep, user: UserDep):
         entrees = parse_flux(brut)
     except ErreurFlux as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
-    return await _importer_entrees(db, user, entrees)
+    resultat, ids_crees = await _importer_entrees(db, user, entrees)
+    if ids_crees:
+        background.add_task(enrichir_scores_async, ids_crees)
+    return resultat
+
+
+@router.post("/completer-scores", response_model=CompletionScores)
+async def completer_scores(background: BackgroundTasks, db: DbDep, user: UserDep, limite: int = 50):
+    """Complète en arrière-plan le score CVSS des bulletins qui n'en ont pas
+    (interrogation de l'API NVD, en pause entre chaque appel pour respecter
+    sa limite de débit). Les scores apparaissent au fil de l'eau dans la liste."""
+    limite = max(1, min(limite, 100))
+    ids = list((await db.scalars(
+        select(Cve.id)
+        .where(Cve.score.is_(None), Cve.cve_ids.is_not(None))
+        .order_by(Cve.date_publication.desc(), Cve.id.desc())
+        .limit(limite)
+    )).all())
+    if ids:
+        background.add_task(enrichir_scores_async, ids)
+    await log_audit(db, user.id, "UPDATE", "veille_scores", None, {"cibles": len(ids)}, None)
+    return CompletionScores(cibles=len(ids))

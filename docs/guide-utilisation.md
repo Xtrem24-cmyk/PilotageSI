@@ -83,6 +83,12 @@ Le menu **Veille CVE** centralise la surveillance des vulnérabilités :
   depuis un poste connecté et déposez le fichier ;
 - **Bulletin manuel** : saisie directe d'une CVE ou d'un avis (référence, identifiants
   CVE, score CVSS, lien) ;
+- **Score CVSS automatique** : les scores sont récupérés automatiquement depuis l'API
+  officielle **NVD** (base nationale américaine des CVE) pour chaque bulletin porteur
+  d'identifiants CVE — en arrière-plan après l'import du flux, à la création d'un bulletin
+  manuel, ou via le bouton **« Compléter les scores »** pour les bulletins plus anciens ;
+  les scores apparaissent au fil de l'eau dans la liste (l'API NVD est interrogée à un rythme
+  limité pour respecter son quota public) ;
 - **Traitement** : pour chaque bulletin, qualification en un clic (Non concerné, Concerné,
   En cours, Traité — la date de traitement est enregistrée), responsable, notes d'analyse ;
 - **Traçabilité** : chaque bulletin déclenche des **actions** dans le plan d'actions
@@ -124,7 +130,7 @@ Un compte peut être limité à certains SI : il ne voit alors que les données 
 
 ```bash
 # Backend
-cd backend && python -m pytest tests/ -v          # 57 tests
+cd backend && python -m pytest tests/ -v          # 60 tests
 
 # Frontend
 cd frontend && npm run test                       # 27 tests

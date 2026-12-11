@@ -69,10 +69,37 @@ export default function Veille() {
       const r = await api.post<ResultatImport>("/cves/importer-flux", {});
       setMessage(`Flux CERT-FR : ${r.importes} nouveau(x) bulletin(s) importé(s), ${r.ignores} déjà connu(s).`);
       charger();
+      if (r.importes > 0) pollerScores();
     } catch (e) {
       setErreur(e instanceof Error ? e.message : "Erreur d'import");
     } finally {
       setImportFluxEnCours(false);
+    }
+  }
+
+  /** Les scores CVSS sont complétés en arrière-plan (API NVD) : rafraîchit
+   *  périodiquement la liste pendant une minute pour les afficher au fil de l'eau. */
+  function pollerScores() {
+    let appels = 0;
+    const minuteur = setInterval(() => {
+      charger();
+      if (++appels >= 12) clearInterval(minuteur);
+    }, 5000);
+  }
+
+  async function completerScores() {
+    setErreur(null);
+    setMessage(null);
+    try {
+      const r = await api.post<{ cibles: number }>("/cves/completer-scores", {});
+      if (r.cibles === 0) {
+        setMessage("Tous les bulletins ont déjà leur score CVSS.");
+      } else {
+        setMessage(`Complétion des scores CVSS lancée pour ${r.cibles} bulletin(s) — ils apparaissent dans quelques instants (API NVD).`);
+        pollerScores();
+      }
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
     }
   }
 
@@ -155,6 +182,7 @@ export default function Veille() {
           <>
             <Button onClick={importerFlux} disabled={importFluxEnCours}>{importFluxEnCours ? "Import…" : "Importer le flux CERT-FR"}</Button>
             <Button variant="secondary" onClick={() => fichierRef.current?.click()}>Importer un fichier XML</Button>
+            <Button variant="secondary" onClick={completerScores}>Compléter les scores</Button>
             <Button variant="secondary" onClick={() => setCreation(true)}>Bulletin manuel</Button>
             <input
               ref={fichierRef}
