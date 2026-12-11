@@ -121,6 +121,36 @@ def test_traitement_cve(client, auth_headers):
     assert client.get(f"/api/v1/cves/{cve['id']}", headers=auth_headers).status_code == 404
 
 
+def test_cve_sans_rattachement_visibles_dans_tous_les_si(client, auth_headers):
+    """Les bulletins de veille sans rattachement SI sont mutualisés : visibles quel que
+    soit le SI actif (c'est ce qui rendait les CVE importées invisibles)."""
+    si1 = client.post("/api/v1/si", headers=auth_headers, json={"code": "VIL1", "nom": "SI veille 1"}).json()
+    si2 = client.post("/api/v1/si", headers=auth_headers, json={"code": "VIL2", "nom": "SI veille 2"}).json()
+
+    client.post(
+        "/api/v1/cves/importer-fichier",
+        files={"fichier": ("flux.xml", FLUX_RSS.encode(), "application/xml")},
+        headers=auth_headers,
+    )
+
+    # Sans rattachement : visibles dans les deux SI et sans filtre
+    assert client.get("/api/v1/cves", headers=auth_headers).json()
+    assert client.get(f"/api/v1/cves?si_id={si1['id']}", headers=auth_headers).json()
+    assert client.get(f"/api/v1/cves?si_id={si2['id']}", headers=auth_headers).json()
+
+    # Rattachement explicite au SI 2 : la liste du SI 2 continue de l'afficher…
+    bulletin = client.get("/api/v1/cves", headers=auth_headers).json()[0]
+    modifie = client.patch(f"/api/v1/cves/{bulletin['id']}", json={"si_ids": [si2["id"]]}, headers=auth_headers)
+    assert modifie.status_code == 200
+    assert modifie.json()["si_ids"] == [si2["id"]]
+
+    liste_si2 = client.get(f"/api/v1/cves?si_id={si2['id']}", headers=auth_headers).json()
+    assert any(c["id"] == bulletin["id"] for c in liste_si2)
+    # …mais le SI 1 ne voit plus ce bulletin rattaché ailleurs
+    liste_si1 = client.get(f"/api/v1/cves?si_id={si1['id']}", headers=auth_headers).json()
+    assert all(c["id"] != bulletin["id"] for c in liste_si1)
+
+
 def test_preuves_et_actions_cve(client, auth_headers):
     cree = _creer(client, auth_headers, "CVE-2026-88888", titre="Vulnérabilité Exchange")
     cve_id = cree.json()["id"]
