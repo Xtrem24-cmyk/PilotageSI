@@ -7,7 +7,7 @@ from app.core.deps import DbDep, UserDep, get_user_si_ids, require_roles
 from app.models.veille import STATUTS_CVE, Cve
 from app.models.si import RattachementSI
 from app.schemas.veille import CveCreate, CveRead, CveUpdate, ImportFluxIn, ImportResultat
-from app.services.si_service import filtre_si, get_si_ids, log_audit, set_si_ids
+from app.services.si_service import get_si_ids, log_audit, set_si_ids
 from app.services.veille_service import (
     URL_FLUX_CERT_FR,
     ErreurFlux,
@@ -29,6 +29,26 @@ async def _cve_read(db, cve: Cve) -> CveRead:
     return data
 
 
+def _filtre_cve_si(query, ids_si: list[int], id_colonne):
+    """Filtre multi-SI adapté à la veille : un bulletin **sans aucun rattachement SI**
+    est considéré mutualisé (il concerne l'ensemble des établissements) et reste donc
+    visible dans tous les périmètres. Les bulletins rattachés ne sont visibles que des
+    SI auxquels ils sont rattachés."""
+    if not ids_si:
+        return query
+    rattaches = (
+        select(RattachementSI.objet_id)
+        .where(RattachementSI.objet_type == "cve", RattachementSI.si_id.in_(ids_si))
+        .scalar_subquery()
+    )
+    tous_rattaches = (
+        select(RattachementSI.objet_id)
+        .where(RattachementSI.objet_type == "cve")
+        .scalar_subquery()
+    )
+    return query.where(or_(id_colonne.in_(rattaches), ~id_colonne.in_(tous_rattaches)))
+
+
 @router.get("", response_model=list[CveRead])
 async def liste_cves(
     db: DbDep, user: UserDep,
@@ -36,7 +56,7 @@ async def liste_cves(
 ):
     query = select(Cve).order_by(Cve.date_publication.desc(), Cve.id.desc())
     perimetre = await get_user_si_ids(db, user)
-    query = filtre_si(query, "cve", perimetre, Cve.id)
+    query = _filtre_cve_si(query, perimetre, Cve.id)
     if statut:
         if statut not in STATUTS_CVE:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Statut invalide : {statut}")
@@ -53,10 +73,13 @@ async def liste_cves(
         )
     elements = (await db.scalars(query)).all()
     if si_id:
-        ids = set((await db.scalars(
+        rattaches = set((await db.scalars(
             select(RattachementSI.objet_id).where(RattachementSI.objet_type == "cve", RattachementSI.si_id == si_id)
         )).all())
-        elements = [c for c in elements if c.id in ids]
+        ayant_rattachement = set((await db.scalars(
+            select(RattachementSI.objet_id).where(RattachementSI.objet_type == "cve")
+        )).all())
+        elements = [c for c in elements if c.id in rattaches or c.id not in ayant_rattachement]
     return [await _cve_read(db, c) for c in elements]
 
 
