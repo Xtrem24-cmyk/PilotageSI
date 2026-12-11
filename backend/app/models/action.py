@@ -18,6 +18,7 @@ ORIGINES = (
     "audit",
     "risque",
     "controle_interne",
+    "veille",
     "manuel",
 )
 ETATS_ACTION = ("a_faire", "en_cours", "bloquee", "terminee", "abandonnee")

@@ -65,6 +65,8 @@ async def bootstrap(db: AsyncSession) -> None:
             await conn.execute(text("PRAGMA foreign_keys=ON"))
         await conn.run_sync(Base.metadata.create_all)
         await _migrations(conn)
+        if settings.database_url.startswith("sqlite"):
+            await _reconstruire_preuve_lien(conn)
     await ensure_fts(db)
     await seed(db)
     await db.commit()
@@ -90,6 +92,31 @@ async def _migrations(conn) -> None:
         colonnes = {row[1] for row in resultats}
         if colonnes and colonne not in colonnes:
             await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {colonne} {definition}"))
+
+
+async def _reconstruire_preuve_lien(conn) -> None:
+    """Supprime la contrainte CHECK obsolète de preuve_lien (types d'objets étendus :
+    aipd, prestataire, cve…). La validation se fait applicativement."""
+    resultats = await conn.execute(
+        text("SELECT sql FROM sqlite_master WHERE type='table' AND name='preuve_lien'")
+    )
+    ddl = resultats.scalar()
+    if not ddl or "ck_preuve_lien_type_objet" not in ddl:
+        return
+    await conn.execute(text("ALTER TABLE preuve_lien RENAME TO preuve_lien_old"))
+    await conn.execute(text(
+        "CREATE TABLE preuve_lien ("
+        "preuve_id INTEGER NOT NULL REFERENCES preuve(id) ON DELETE CASCADE, "
+        "objet_type VARCHAR(30) NOT NULL, "
+        "objet_id INTEGER NOT NULL, "
+        "PRIMARY KEY (preuve_id, objet_type, objet_id))"
+    ))
+    await conn.execute(text(
+        "INSERT INTO preuve_lien (preuve_id, objet_type, objet_id) "
+        "SELECT preuve_id, objet_type, objet_id FROM preuve_lien_old"
+    ))
+    await conn.execute(text("DROP TABLE preuve_lien_old"))
+    logger.info("Contrainte obsolète de preuve_lien supprimée")
 
 
 def engine_begin():

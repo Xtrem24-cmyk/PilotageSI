@@ -406,3 +406,27 @@ export interface CharteAcceptation {
   utilisateur_nom: string | null;
   accepte_le: string;
 }
+
+export interface Cve {
+  id: number;
+  reference: string;
+  titre: string;
+  type_avis: string;
+  date_publication: string | null;
+  cve_ids: string | null;
+  score: number | null;
+  description: string | null;
+  lien: string | null;
+  source: string;
+  statut: string;
+  notes: string | null;
+  responsable_id: number | null;
+  date_traitement: string | null;
+  si_ids: number[];
+}
+
+export interface ResultatImport {
+  importes: number;
+  ignores: number;
+  total: number;
+}

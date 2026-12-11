@@ -37,6 +37,7 @@ from app.models.rgpd import (
 )
 from app.models.cartographie import Application, CartographieVue, Equipement, Flux
 from app.models.prestataire import ContratPrestataire, Prestataire
+from app.models.veille import Cve
 from app.models.ops import (
     ExportJob,
     ImportJob,
@@ -92,6 +93,7 @@ __all__ = [
     "CartographieVue",
     "Prestataire",
     "ContratPrestataire",
+    "Cve",
     "ImportJob",
     "ExportJob",
     "Sauvegarde",

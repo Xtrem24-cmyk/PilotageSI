@@ -1,8 +1,16 @@
 export const ETATS_ACTION = ["a_faire", "en_cours", "terminee", "annulee"] as const;
 export const PRIORITES = ["basse", "moyenne", "haute", "critique"] as const;
 export const ORIGINES = [
-  "projet", "has", "nis2", "audit", "risque", "controle_interne", "hds", "anssi", "iso27001", "cis", "rgpd", "manuel",
+  "projet", "has", "nis2", "audit", "risque", "controle_interne", "hds", "anssi", "iso27001", "cis", "rgpd", "veille", "manuel",
 ] as const;
+export const STATUTS_CVE = ["nouvelle", "non_concerne", "concerne", "en_cours", "traite"] as const;
+export const CLASSE_STATUT_CVE: Record<string, string> = {
+  nouvelle: "bg-slate-100 text-slate-700",
+  non_concerne: "bg-slate-100 text-slate-400",
+  concerne: "bg-red-100 text-red-700",
+  en_cours: "bg-amber-100 text-amber-700",
+  traite: "bg-green-100 text-green-700",
+};
 export const TYPES_AUTORISATION = [
   "ia", "acces_repertoire", "acces_serveur", "acces_application", "acces_bdd", "acces_physique", "autre",
 ] as const;
@@ -28,6 +36,13 @@ export function libelle(valeur: string | null | undefined): string {
     annule: "Annulé",
     en_retard: "En retard",
     ideation: "Idéation",
+    nouvelle: "Nouvelle",
+    non_concerne: "Non concerné",
+    concerne: "Concerné",
+    traite: "Traité",
+    veille: "Veille CVE",
+    avis: "Avis",
+    alerte: "Alerte",
     basse: "Basse",
     moyenne: "Moyenne",
     haute: "Haute",
