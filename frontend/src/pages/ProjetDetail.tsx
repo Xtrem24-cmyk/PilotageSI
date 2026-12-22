@@ -549,7 +549,17 @@ function FormulaireTache({ open, projetId, tache, parent, affectables, taches, o
           <Field label="Charge réelle (j)"><Input type="number" min={0} step={0.5} value={form.charge_reelle} onChange={(e) => setForm({ ...form, charge_reelle: Number(e.target.value) })} /></Field>
         </div>
         <Field label={`Avancement : ${form.avancement} %`}>
-          <input type="range" min={0} max={100} value={form.avancement} onChange={(e) => setForm({ ...form, avancement: Number(e.target.value) })} className="w-full" />
+          {tache && taches.some((t) => t.parent_id === tache.id) ? (
+            <div>
+              <input type="range" min={0} max={100} value={form.avancement} disabled className="w-full opacity-50" />
+              <p className="mt-1 text-2xs text-slate-400">
+                Avancement dérivé automatiquement de la moyenne des sous-étapes —
+                modifiez l'avancement des sous-étapes ci-dessous dans la liste.
+              </p>
+            </div>
+          ) : (
+            <input type="range" min={0} max={100} value={form.avancement} onChange={(e) => setForm({ ...form, avancement: Number(e.target.value) })} className="w-full" />
+          )}
         </Field>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.est_jalon} onChange={(e) => setForm({ ...form, est_jalon: e.target.checked })} />

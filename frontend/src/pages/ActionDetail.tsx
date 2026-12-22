@@ -419,17 +419,33 @@ export function BlocSourceBK({ action }: { action: Action }) {
   } catch {
     return null;
   }
+
+  // Dates BK : timestamp (secondes), jj/mm/aaaa ou aaaa-mm-jj → date française
+  const formaterDateBk = (v: unknown): string => {
+    if (v == null || v === "") return "";
+    const brut = Array.isArray(v) ? String(v[0] ?? "") : String(v);
+    if (/^\d{10}$/.test(brut.trim())) {
+      const d = new Date(Number(brut.trim()) * 1000);
+      if (!Number.isNaN(d.getTime())) return d.toLocaleDateString("fr-FR");
+    }
+    return brut;
+  };
+
   const texte = (cle: string): string => {
     const v = source[cle];
     if (v == null || v === "") return "";
     return Array.isArray(v) ? v.map(String).join(", ") : String(v);
   };
+
   const journal = Array.isArray(source["tdc_3043"]) ? (source["tdc_3043"] as Record<string, unknown>[]) : [];
   const lignes: [string, string][] = [
     ["N° de saisie BK", texte("n_de_saisie")],
     ["Statut BlueKango", texte("statut_2") || texte("statut")],
     ["Pilote(s) BK", texte("pilotes_choix_multiple_possible")],
     ["Priorité BK", texte("priorite")],
+    ["Date de début", formaterDateBk(source["date_de_debut"])],
+    ["Échéance BK", formaterDateBk(source["date_de_fin_previsionnelle"])],
+    ["Date de clôture", formaterDateBk(source["date_de_fin_reelle"])],
     ["Sites concernés", texte("sites_concernes_choix_multiple_possible")],
     ["Services concernés", texte("services_concernes_choix_multiple_possible")],
     ["Instances", texte("instances")],
@@ -439,26 +455,39 @@ export function BlocSourceBK({ action }: { action: Action }) {
   ].filter(([, v]) => v !== "") as [string, string][];
 
   return (
-    <div>
+    <div className="space-y-3">
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         {lignes.map(([k, v]) => (
           <div key={k} className="contents">
-            <dt className="text-slate-500">{k}</dt>
-            <dd className="text-slate-700">{v}</dd>
+            <dt className="whitespace-nowrap text-slate-500">{k}</dt>
+            <dd className="break-words text-slate-700">{v}</dd>
           </div>
         ))}
       </dl>
+
       {journal.length > 0 && (
-        <div className="mt-2">
+        <div>
           <div className="text-xs font-semibold text-slate-500">Journal de suivi BK ({journal.length})</div>
-          <ul className="mt-1 max-h-40 space-y-0.5 overflow-y-auto text-2xs text-slate-600">
-            {journal.map((e, i) => (
-              <li key={i}>{String(e["date"] ?? "")} — {String(e["nomprenom"] ?? "")} : {String(e["nouveau_commentaire"] ?? "")}</li>
-            ))}
+          <ul className="mt-2 max-h-80 space-y-2 overflow-y-auto pr-1">
+            {journal.map((e, i) => {
+              const commentaire = String(e["nouveau_commentaire"] ?? "").trim();
+              return (
+                <li key={i} className="rounded-md border border-slate-100 bg-slate-50 px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-2xs">
+                    <span className="font-semibold text-slate-700">{String(e["nomprenom"] ?? "—")}</span>
+                    <span className="text-slate-400">{formaterDateBk(e["date"])}</span>
+                  </div>
+                  {commentaire && (
+                    <p className="mt-1 whitespace-pre-line break-words text-xs text-slate-600">{commentaire}</p>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
-      <p className="mt-2 text-2xs text-slate-400">
+
+      <p className="text-2xs text-slate-400">
         Ces métadonnées sont écrasées à chaque import BlueKango ; votre traitement local
         (état, avancement, preuves, SI) est préservé.
       </p>
