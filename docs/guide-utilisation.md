@@ -137,7 +137,8 @@ dans le plan d'actions général), avec le même fonctionnement que les **Projet
   (exploitation/investissement) avec pièces jointes → GED, **documents du projet (GED)**.
   Le projet est créé à l'import et **synchronisé** ensuite (intitulé, statut, priorité,
   dates, avancement à 100 % si l'action est terminée) ; une action importée avant cette
-  évolution est rattachée à son projet au prochain import ;
+  évolution affiche un bandeau sur sa fiche avec un bouton **« Créer le projet lié »**
+  (création immédiate, sans nouvel appel à l'API BlueKango) ;
 - **tableau de bord commun « Suivi des projets »** (menu Pilotage, après BlueKango) : synthèse
   des projets **et** des actions BlueKango — KPI, Gantt commun, tableau détaillé avec budgets
   et charges (voir le module « Suivi des projets ») ;

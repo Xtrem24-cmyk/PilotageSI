@@ -501,3 +501,80 @@ def test_import_projet_lie_taches_synthese(client, auth_headers, monkeypatch):
     projet = reponse.json()
     assert projet["statut"] == "termine"
     assert projet["avancement"] == 100
+
+
+def test_creation_projet_lie_a_la_demande(client, auth_headers, monkeypatch):
+    """Les actions importées avant l'évolution (sans projet lié) peuvent être
+    rattachées à la demande depuis leur fiche (POST /actions/{id}/projet-lie),
+    sans nouvel appel à l'API BlueKango."""
+    saisies = [
+        {
+            "n_de_saisie": 401,
+            "statut": "En cours",
+            "statut_2": "En cours",
+            "concat_n_et_nom_de_laction": "401 - Renouveler les licences",
+            "nom_de_laction_pour_avoir_de_laide_pour_formuler_v": "Renouveler les licences",
+            "priorite": "Moyenne",
+            "date_de_debut": "01/06/2026",
+            "date_de_fin_previsionnelle": "31/12/2099",
+            "sites_concernes_choix_multiple_possible": None,
+        },
+    ]
+
+    def faux_export(url, jeton, export_id, since=None, timeout=bluekango_service.TIMEOUT_DEFAUT):
+        return json.loads(json.dumps(saisies))
+
+    monkeypatch.setattr(bluekango_service, "obtenir_jeton", lambda *a, **k: "jeton-factice")
+    monkeypatch.setattr(bluekango_service, "exporter_saisies", faux_export)
+
+    reponse = client.put(
+        "/api/v1/bluekango/config",
+        json={"url": "https://app.bluekango.com/hplh_Levre/", "export_id": 13, "login": "svc-api", "mot_de_passe": "S3cret!"},
+        headers=auth_headers,
+    )
+    assert reponse.status_code == 200, reponse.text
+
+    reponse = client.post("/api/v1/bluekango/importer", json={"depuis_dernier": False}, headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+
+    action = _action_par_reference(client, auth_headers, "BK-401")
+    assert action is not None and action["projet_id"] is not None
+    id_action = action["id"]
+    id_projet = action["projet_id"]
+
+    # Simulation d'une action importée avant l'évolution : projet détaché
+    import asyncio
+
+    from sqlalchemy import update
+
+    from app.core.database import AsyncSessionLocal
+    from app.models.action import Action as ModeleAction
+
+    async def _detacher():
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                update(ModeleAction).where(ModeleAction.id == id_action).values(projet_id=None)
+            )
+            await session.commit()
+
+    asyncio.run(_detacher())
+    action = _action_par_reference(client, auth_headers, "BK-401")
+    assert action["projet_id"] is None
+
+    # Création du projet lié à la demande (bouton de la fiche)
+    reponse = client.post(f"/api/v1/actions/{id_action}/projet-lie", headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+    action = reponse.json()
+    assert action["projet_id"] == id_projet  # le même projet est retrouvé (pas de doublon)
+
+    # Une action non BlueKango → 400 explicite
+    reponse = client.post(
+        "/api/v1/actions",
+        json={"libelle": "Action manuelle", "origine": "manuel"},
+        headers=auth_headers,
+    )
+    assert reponse.status_code == 201, reponse.text
+    id_manuelle = reponse.json()["id"]
+    reponse = client.post(f"/api/v1/actions/{id_manuelle}/projet-lie", headers=auth_headers)
+    assert reponse.status_code == 400
+    assert "BlueKango" in reponse.json()["detail"]
