@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, Award, Bug, Building2, ClipboardCheck, FileSearch, FolderKanban,
+  AlertTriangle, Award, Bug, Building2, ClipboardCheck, ClipboardList, FileSearch, FolderKanban,
   FolderOpen, LayoutDashboard, ListChecks, Network, Scale, Settings, ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
@@ -25,6 +25,7 @@ const LIENS = [
   { to: "/cartographie", label: "Cartographie", Icone: Network },
   { to: "/rgpd", label: "RGPD", Icone: Scale },
   { to: "/veille", label: "Veille CVE", Icone: Bug },
+  { to: "/bluekango", label: "BlueKango", Icone: ClipboardList },
   { to: "/admin", label: "Administration", Icone: Settings },
 ];
 

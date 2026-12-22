@@ -22,7 +22,8 @@ donnée peut être mutualisée entre plusieurs SI (champ « SIs rattachés » da
 
 Le menu **Plan d'actions** est la vue centrale de l'application. Il regroupe toutes les actions
 quelle que soit leur origine : Projet, HAS, NIS2, Audit, Risque, Contrôle interne, HDS, ANSSI,
-ISO 27001, CIS, Veille CVE, **BlueKango**, Manuelle.
+ISO 27001, CIS, Veille CVE, Manuelle. (Les actions importées de BlueKango sont traitées dans
+leur rubrique dédiée **« BlueKango »**, voir section « Intégration BlueKango ».)
 
 - Filtres par origine, responsable, SI, priorité, état (À faire / En cours / Bloquée / Terminée / Abandonnée) ;
 - chaque action porte une référence automatique `ACT-AAAA-NNNN`, un responsable, une date cible
@@ -48,6 +49,7 @@ colonne enregistre immédiatement le changement (par exemple passer une action �
 | **Conformité (NIS2)** | Référentiels NIS2, ISO 27001, HDS, ANSSI, CIS Controls. Évaluation par mesure (Applicable, Mis en œuvre, Partiellement, Non mis en œuvre, Non applicable), niveaux de maturité 0 à 5, gap analysis et plan de remédiation, preuves et actions rattachées |
 | **Certification HAS** | Référentiel (chapitres, critères, sous-critères), évaluations Conforme / Partiellement conforme / Non conforme / Non évalué, plans d'actions, preuves. Taux de conformité calculé « conforme + 0,5 × partiellement / évalués » avec code couleur : **vert ≥ 75 %**, **jaune ≥ 50 %**, **rouge < 50 %** (KPI global et taux par chapitre) |
 | **Risques** | Registre (impact × vraisemblance = criticité), scénarios brut/net consultables dans la fiche du risque, matrice heatmap, liste des risques critiques. Chaque risque déclenche des **actions d'atténuation** et des **preuves** (depuis sa fiche, avec pièces jointes vers la GED) ; les rattachements SI sont gérables dans la fiche |
+| **BlueKango** | Rubrique dédiée aux actions importées de la plateforme **BlueKango** (plan d'action qualité) : import manuel via l'API BlueKango, vues Tableau/Kanban (état, priorité), fiche de traitement avec métadonnées BK (n° de saisie, statut, pilotes, sites, journal de suivi). Le détail de la configuration et des règles d'import est dans la section « Intégration BlueKango » |
 | **Veille CVE** | Import des bulletins de vulnérabilités du **CERT-FR** (flux RSS en un clic, ou import d'un fichier XML pour un usage 100 % hors ligne, ou saisie manuelle). Chaque bulletin (avis/alerte, référence CERTFR-…, identifiants CVE détectés automatiquement) suit un workflow : **Nouvelle → Non concerné → Concerné → En cours → Traité**, avec responsable, score CVSS, notes d'analyse, **actions** (plan d'actions, origine « Veille CVE ») et **preuves/pièces jointes** intégrées à la GED |
 | **RGPD** | Registre des traitements : **AIPD** (analyse d'impact) avec risques propres et **mesures de protection** issues d'un catalogue de 19 mesures CNIL/ANSSI (ou saisie libre ; statuts prévue / en cours / mise en œuvre / non retenue), documents GED liés à l'AIPD ; **autorisations spécifiques** (IA, accès répertoires, serveurs…) avec workflow d'approbation par étapes ; **chartes** informatiques avec suivi des acceptations |
 | **GED** | Documents catégorisés (HAS, NIS2, Projets, Cartographie, Procédures, Contrats, Audits, Preuves), versionning complet (auteur, date), recherche plein texte, téléchargement, archivage. La sélection d'un **dossier** dans la colonne de gauche filtre immédiatement la liste des fichiers à droite |
@@ -99,7 +101,8 @@ Le menu **Veille CVE** centralise la surveillance des vulnérabilités :
 ## Intégration BlueKango (plan d'action)
 
 Le plan d'action étant saisi dans **BlueKango**, un connecteur de lecture seule permet de
-rapatrier les actions de la BlueApp « Fiche action » dans le plan d'actions de PilotageSI.
+rapatrier les actions de la BlueApp « Fiche action » dans la rubrique dédiée **« BlueKango »**
+de PilotageSI.
 
 ### Configuration (une fois)
 
@@ -110,9 +113,26 @@ n° 13), compte de service et mot de passe. Le bouton **« Tester la connexion �
 login et le nombre de saisies disponibles sans importer. Le mot de passe est **chiffré** avant
 enregistrement et n'est jamais affiché.
 
+### Rubrique dédiée « BlueKango »
+
+Les actions importées disposent de leur propre menu **« BlueKango »** (elles n'apparaissent pas
+dans le plan d'actions général), avec le même fonctionnement que les **Projets** :
+
+- vue **Tableau** (référence, action, responsable, priorité, échéance, état, avancement) ou vue
+  **Kanban** regroupée par **état** ou **priorité** — glisser une carte change immédiatement
+  l'état ou la priorité ;
+- filtres par état et priorité, filtre par SI actif (panneau de gauche) ;
+- bouton **« Importer BlueKango »** (rôles admin/dsi) directement dans la rubrique ;
+- fiche de traitement d'une action : édition locale (intitulé, description, priorité, état,
+  date cible, avancement, SI concernés) et bloc **« Source BlueKango »** (métadonnées BK en
+  lecture seule, journal de suivi BK) ;
+- rappel : BlueKango reste la source de vérité — au prochain import, les champs mappés sont
+  écrasés, mais votre traitement local (état/avancement modifiés, rattachements SI) est
+  conservé tant que BK ne l'a pas changé lui-même.
+
 ### Import manuel
 
-Bouton **« Importer BlueKango »** dans le plan d'actions (visible des rôles admin/dsi) :
+Bouton **« Importer BlueKango »** dans la rubrique BlueKango (visible des rôles admin/dsi) :
 
 - **Import incrémental** (coché par défaut) : seules les saisies modifiées depuis le dernier
   import sont interrogées (paramètre `since`) ; décochez pour un import complet ;
