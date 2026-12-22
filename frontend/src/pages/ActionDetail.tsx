@@ -35,6 +35,7 @@ export default function ActionDetail() {
   const [erreur, setErreur] = useState<string | null>(null);
   const [edition, setEdition] = useState(false);
   const [preuveOuverte, setPreuveOuverte] = useState(false);
+  const [creationProjet, setCreationProjet] = useState(false);
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -84,6 +85,19 @@ export default function ActionDetail() {
         />
       </ProjetDetail>
     );
+  }
+
+  async function creerProjetLie() {
+    setCreationProjet(true);
+    setErreur(null);
+    try {
+      await api.post<Action>(`/actions/${actionId}/projet-lie`);
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    } finally {
+      setCreationProjet(false);
+    }
   }
 
   async function patch(champs: Partial<Action>) {
@@ -154,6 +168,18 @@ export default function ActionDetail() {
       </div>
 
       {action.description && <p className="mt-4 whitespace-pre-line text-sm text-slate-600">{action.description}</p>}
+
+      <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm text-amber-800">
+            Cette action n'a pas encore de <strong>projet lié</strong> : créez-le pour bénéficier du même
+            fonctionnement que la fiche projet (tâches, budget, Gantt, documents GED).
+          </div>
+          <Button size="sm" onClick={creerProjetLie} disabled={creationProjet}>
+            {creationProjet ? "Création…" : "Créer le projet lié"}
+          </Button>
+        </div>
+      </div>
 
       <div className="mt-6 grid grid-cols-1 gap-4">
         <CartePreuves preuves={preuves} onAjouter={() => setPreuveOuverte(true)} onSupprimer={supprimerPreuve} />

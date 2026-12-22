@@ -518,6 +518,42 @@ async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: li
     }
 
 
+async def lier_projet(db: AsyncSession, utilisateur_id: int | None, action: Action) -> Projet:
+    """Crée (ou retrouve) le projet lié d'une action BlueKango déjà importée.
+
+    Sert aux actions importées avant l'ajout du projet lié : les données
+    nécessaires sont reconstituées depuis la fiche action et le JSON de source
+    BlueKango, sans nouvel appel à l'API BK.
+    """
+    if action.origine != "bluekango":
+        raise ValueError("Seules les actions d'origine BlueKango ont un projet lié")
+    try:
+        entree = json.loads(action.source_data) if action.source_data else {}
+    except ValueError:
+        entree = {}
+    if not isinstance(entree, dict):
+        entree = {}
+    n_saisie = action.objet_origine_id or 0
+    if not n_saisie:
+        try:
+            n_saisie = int(_en_texte(entree.get("n_de_saisie")))
+        except (TypeError, ValueError):
+            raise ValueError("Action sans n° de saisie BlueKango exploitable")
+    champs = {
+        "libelle": action.libelle,
+        "description": action.description,
+        "etat": action.etat,
+        "priorite": action.priorite,
+        "date_debut": normalise_date(entree.get("date_de_debut")),
+        "date_cible": action.date_cible,
+    }
+    projet = await _synchroniser_projet(db, utilisateur_id, entree, n_saisie, champs)
+    action.projet_id = projet.id
+    await log_audit(db, utilisateur_id, "UPDATE", "action_bluekango", action.id,
+                    {"projet_lie": projet.id, "n_saisie": n_saisie}, None)
+    return projet
+
+
 async def importer_depuis_api(db: AsyncSession, utilisateur_id: int | None, depuis_dernier: bool = True) -> dict:
     """Import manuel complet : login → export paginé (incrémental si demandé) → synchro."""
     config = await lire_config(db)

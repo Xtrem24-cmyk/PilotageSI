@@ -107,6 +107,23 @@ async def detail_action(action_id: int, db: DbDep):
     return await _action_read(db, action)
 
 
+@router.post("/{action_id}/projet-lie", response_model=ActionRead)
+async def creer_projet_lie(action_id: int, db: DbDep, user: UserDep):
+    """Crée le projet lié d'une action BlueKango importée avant l'évolution
+    (tâches / budget / Gantt / documents) — sans nouvel appel à l'API BK."""
+    action = await db.get(Action, action_id)
+    if not action:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Action introuvable")
+    from app.services import bluekango_service
+
+    try:
+        await bluekango_service.lier_projet(db, user.id, action)
+    except ValueError as e:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e))
+    await db.commit()
+    return await _action_read(db, action)
+
+
 @router.patch("/{action_id}", response_model=ActionRead)
 async def modifier_action(action_id: int, payload: ActionUpdate, db: DbDep, user: UserDep):
     action = await db.get(Action, action_id)
