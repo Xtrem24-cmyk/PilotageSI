@@ -19,6 +19,7 @@ ORIGINES = (
     "risque",
     "controle_interne",
     "veille",
+    "bluekango",
     "manuel",
 )
 ETATS_ACTION = ("a_faire", "en_cours", "bloquee", "terminee", "abandonnee")
@@ -42,6 +43,8 @@ class Action(Base):
     priorite: Mapped[str] = mapped_column(String(12), default="moyenne", server_default="moyenne")
     etat: Mapped[str] = mapped_column(String(12), default="a_faire", server_default="a_faire")
     avancement: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Données brutes de la saisie BlueKango d'origine (JSON) pour les actions importées
+    source_data: Mapped[str | None] = mapped_column(Text)
     maj_le: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     responsable = relationship("Utilisateur", lazy="selectin")

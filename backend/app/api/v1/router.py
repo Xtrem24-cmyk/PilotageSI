@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
-    actions, audits, auth, cartographie, conformite, dashboard, ged, has,
+    actions, audits, auth, bluekango, cartographie, conformite, dashboard, ged, has,
     ops, preuves, projets, risques, rgpd, si, veille,
 )
 from app.core.config import settings
@@ -30,3 +30,4 @@ api_router.include_router(dashboard.router)
 api_router.include_router(ops.router)
 api_router.include_router(rgpd.router)
 api_router.include_router(veille.router)
+api_router.include_router(bluekango.router)

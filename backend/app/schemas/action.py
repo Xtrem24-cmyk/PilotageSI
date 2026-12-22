@@ -48,6 +48,8 @@ class ActionRead(ORMModel):
     avancement: int
     responsable_nom: str | None = None
     si_ids: list[int] = []
+    # Données brutes BlueKango (JSON) pour les actions importées
+    source_data: str | None = None
 
 
 __all__ = ["ActionCreate", "ActionUpdate", "ActionRead", "ORIGINES", "ETATS_ACTION"]

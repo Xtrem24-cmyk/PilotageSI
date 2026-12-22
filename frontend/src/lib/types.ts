@@ -106,6 +106,24 @@ export interface Action {
   objet_type: string | null;
   objet_id: number | null;
   si_ids: number[];
+  /** Données brutes de la saisie BlueKango d'origine (JSON), actions importées uniquement */
+  source_data?: string | null;
+}
+
+export interface ConfigBKRead {
+  url: string;
+  export_id: number;
+  login: string;
+  configuree: boolean;
+  dernier_import: Record<string, unknown> | null;
+}
+
+export interface ResultatImportBK {
+  creees: number;
+  mises_a_jour: number;
+  ignorees: number;
+  total: number;
+  erreurs: string[];
 }
 
 export interface Referentiel {

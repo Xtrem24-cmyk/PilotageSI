@@ -4,7 +4,8 @@ Outil intégré de pilotage DSI pour établissements de santé et médico-sociau
 portefeuille projets (Gantt, charges, budgets), plan d'actions central, certification HAS,
 conformité NIS2 / ISO 27001 / HDS / ANSSI / CIS, registre des risques, GED avec versionning,
 preuves d'audit, cartographie applicative / technique / des flux et fournisseurs (contrats, PAS),
-brique RGPD (AIPD, autorisations spécifiques, chartes), veille CVE CERT-FR avec traitement des vulnérabilités, vues Kanban, MFA TOTP,
+brique RGPD (AIPD, autorisations spécifiques, chartes), veille CVE CERT-FR avec traitement des vulnérabilités et scores CVSS automatiques,
+intégration BlueKango (import du plan d'action via l'API BlueKango), vues Kanban, MFA TOTP,
 tableaux de bord DSI / RSSI / Direction, exports Excel-PDF-Word et sauvegardes `backup.zip`.
 
 Conçu pour fonctionner **100 % hors ligne** sur un poste Windows 11 (ou sous Docker), avec une base SQLite,
@@ -87,8 +88,8 @@ PilotageSI/
 ## Tests et CI
 
 ```bash
-cd backend && python -m pytest tests/ -v      # 22 tests unitaires
-cd frontend && npm run test                   # 20 tests unitaires (vitest)
+cd backend && python -m pytest tests/ -v      # 65 tests unitaires
+cd frontend && npm run test                   # 27 tests unitaires (vitest)
 ```
 
 Le workflow `.github/workflows/ci.yml` exécute les deux suites et le build frontend à chaque
