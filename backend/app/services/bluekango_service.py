@@ -83,7 +83,7 @@ async def ecrire_config(
 
 
 def _requete(url: str, entetes: dict, timeout: int = TIMEOUT_DEFAUT) -> bytes:
-    requete = urllib.request.Request(url, headers={"User-Agent": "PilotageSI/0.15", **entetes})
+    requete = urllib.request.Request(url, headers={"User-Agent": "PilotageSI/0.16 (BlueKango)", **entetes})
     with urllib.request.urlopen(requete, timeout=timeout) as reponse:
         return reponse.read()
 
