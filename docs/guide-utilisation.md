@@ -22,9 +22,9 @@ donnée peut être mutualisée entre plusieurs SI (champ « SIs rattachés » da
 
 Le menu **Plan d'actions** est la vue centrale de l'application. Il regroupe toutes les actions
 quelle que soit leur origine : Projet, HAS, NIS2, Audit, Risque, Contrôle interne, HDS, ANSSI,
-ISO 27001, CIS, Manuelle.
+ISO 27001, CIS, Veille CVE, **BlueKango**, Manuelle.
 
-- Filtres par origine, responsable, SI, priorité, état (À faire / En cours / Terminée / Annulée) ;
+- Filtres par origine, responsable, SI, priorité, état (À faire / En cours / Bloquée / Terminée / Abandonnée) ;
 - chaque action porte une référence automatique `ACT-AAAA-NNNN`, un responsable, une date cible
   et un taux d'avancement ;
 - les actions créées depuis les autres modules (remédiation NIS2, plan d'action HAS, traitement
@@ -34,7 +34,7 @@ ISO 27001, CIS, Manuelle.
 
 Basculez entre **Tableau** et **Kanban** en haut de la vue. En Kanban, les actions sont des cartes
 glisssables-déposables entre les colonnes ; le regroupement est choisissable par **état** (À faire /
-En cours / Terminée / Annulée), par **priorité** ou par **origine**. Déposer une carte dans une
+En cours / Bloquée / Terminée / Abandonnée), par **priorité** ou par **origine**. Déposer une carte dans une
 colonne enregistre immédiatement le changement (par exemple passer une action « À faire » en
 « En cours »).
 
@@ -55,7 +55,7 @@ colonne enregistre immédiatement le changement (par exemple passer une action �
 | **Cartographie** | Applications, équipements (serveur, switch, firewall, poste, VPN) et flux (source, destination, protocole, port) — vue graphique interactive |
 | **Cartographie fournisseurs** | Fournisseurs/prestataires (hébergeur, éditeur, intégrateur, télécom…) avec contacts, pays d'hébergement des données (RGPD), contrats/licences/maintenances (échéances, coût annuel, tacite reconduction, alertes à 90 jours), PAS (plan de sécurisation : statut, date, prochaine révision), pièces jointes intégrées à la GED |
 | **Audits** | Audits internes/externes, constats (point fort, écart, remarque), constats convertibles en actions |
-| **Administration** | Utilisateurs et rôles (admin, dsi, rssi, direction, auditeur, utilisateur), périmètre SI de chaque compte, SIs, journal d'audit, sauvegardes |
+| **Administration** | Utilisateurs et rôles (admin, dsi, rssi, direction, auditeur, utilisateur), périmètre SI de chaque compte, SIs, journal d'audit, sauvegardes, **intégrations** (connecteur BlueKango pour le plan d'action) |
 
 ## Conformité RGPD
 
@@ -96,6 +96,49 @@ Le menu **Veille CVE** centralise la surveillance des vulnérabilités :
   de correctifs) automatiquement intégrées à la GED. Les bulletins sont rattachables aux SI
   et filtrés par le SI actif.
 
+## Intégration BlueKango (plan d'action)
+
+Le plan d'action étant saisi dans **BlueKango**, un connecteur de lecture seule permet de
+rapatrier les actions de la BlueApp « Fiche action » dans le plan d'actions de PilotageSI.
+
+### Configuration (une fois)
+
+Menu **Administration → Intégrations** : URL de la plateforme (par défaut
+`https://app.bluekango.com/…/`), n° de l'export BlueApp configuré côté BlueKango (par défaut
+13 — le filtre « actions dont je suis pilote » est géré dans le paramétrage BlueKango, export
+n° 13), compte de service et mot de passe. Le bouton **« Tester la connexion »** vérifie le
+login et le nombre de saisies disponibles sans importer. Le mot de passe est **chiffré** avant
+enregistrement et n'est jamais affiché.
+
+### Import manuel
+
+Bouton **« Importer BlueKango »** dans le plan d'actions (visible des rôles admin/dsi) :
+
+- **Import incrémental** (coché par défaut) : seules les saisies modifiées depuis le dernier
+  import sont interrogées (paramètre `since`) ; décochez pour un import complet ;
+- chaque saisie devient une action référencée `BK-n° de saisie`, origine « BlueKango » ;
+- **BlueKango reste la source de vérité** : à chaque import, les champs mappés (intitulé,
+  état, priorité, dates, pilote) sont **écrasés** par les valeurs BK ;
+- les éléments locaux de PilotageSI sont **préservés** : rattachements SI, preuves/pièces
+  jointes, avancement (sauf passage à 100 % automatique lorsque l'action devient terminée) ;
+- les actions importées restent **éditables** localement (le prochain import écrase les
+  champs mappés) ;
+- le **pilote** BK est apparié automatiquement aux comptes PilotageSI (nom + prénom, sans
+  tenir compte des accents) ; sans correspondance, l'action n'a pas de responsable (le nom BK
+  reste visible dans les métadonnées de source) ;
+- le **site(s) concerné(s)** BK portant le nom d'un SI crée le rattachement SI à la première
+  import ;
+- les statuts et priorités BK (libellés français libres) sont convertis par un mapping par
+  fragments : *en cours → En cours*, *clôturée/réalisée/terminée → Terminée*, *bloquée/
+  suspendue → Bloquée*, *abandonnée/annulée → Abandonnée*, *à démarrer/planifiée → À faire* ;
+  *haute/forte/élevée → Haute*, *faible/basse → Basse*, *urgente/critique → Critique*
+  (défaut : À faire / Moyenne) ;
+- les dates acceptent les formats timestamp, `jj/mm/aaaa` et `aaaa-mm-jj`.
+
+La fiche d'une action importée affiche un bloc **« Source BlueKango »** (lecture seule) :
+n° de saisie, statut BK, pilotes, priorité, sites/services, instances, processus, éléments de
+preuve, déclarant et journal de suivi BK.
+
 ## Exports
 
 Depuis chaque module, bouton d'export vers **Excel (.xlsx)**, **PDF** ou **Word (.docx)** selon le
@@ -130,7 +173,7 @@ Un compte peut être limité à certains SI : il ne voit alors que les données 
 
 ```bash
 # Backend
-cd backend && python -m pytest tests/ -v          # 60 tests
+cd backend && python -m pytest tests/ -v          # 65 tests
 
 # Frontend
 cd frontend && npm run test                       # 27 tests

@@ -34,6 +34,7 @@ responsabilités qui restent à la charge de l'exploitant (poste local ou serveu
 | Sauvegardes (`storage/backups/backup_*.zip`) | **Archive chiffrée Fernet** (contient la base + les fichiers, eux-mêmes chiffrés) |
 | Clé de chiffrement des fichiers | `.storage_key` générée au premier lancement (permissions 600), hors base, hors Git |
 | Base SQLite (`database/pilotagesi.db`) | Contient des données métier et des empreintes SHA-256 ; **aucun secret en clair** (pas de mot de passe, pas de clé). Le chiffrement transparent de la base elle-même nécessite SQLCipher — voir §5 |
+| Mot de passe du compte de service BlueKango | **Chiffré Fernet** (clé `.storage_key`) dans la table des paramètres ; jamais renvoyé par l'API (la configuration ne restitue que l'URL, le n° d'export et le login) |
 | Compatibilité | Les fichiers/sauvegardes en clair antérieurs à cette version restent lisibles (détection automatique du format Fernet) — aucune migration manuelle |
 
 > ⚠️ Perte de `.storage_key` = fichiers illisibles. Sauvegardez ce fichier avec le même soin que la base

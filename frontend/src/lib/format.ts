@@ -1,7 +1,7 @@
-export const ETATS_ACTION = ["a_faire", "en_cours", "terminee", "annulee"] as const;
+export const ETATS_ACTION = ["a_faire", "en_cours", "bloquee", "terminee", "abandonnee"] as const;
 export const PRIORITES = ["basse", "moyenne", "haute", "critique"] as const;
 export const ORIGINES = [
-  "projet", "has", "nis2", "audit", "risque", "controle_interne", "hds", "anssi", "iso27001", "cis", "rgpd", "veille", "manuel",
+  "projet", "has", "nis2", "audit", "risque", "controle_interne", "hds", "anssi", "iso27001", "cis", "rgpd", "veille", "bluekango", "manuel",
 ] as const;
 export const STATUTS_CVE = ["nouvelle", "non_concerne", "concerne", "en_cours", "traite"] as const;
 export const CLASSE_STATUT_CVE: Record<string, string> = {
@@ -29,6 +29,8 @@ export function libelle(valeur: string | null | undefined): string {
   const dict: Record<string, string> = {
     a_faire: "À faire",
     en_cours: "En cours",
+    bloquee: "Bloquée",
+    abandonnee: "Abandonnée",
     terminee: "Terminée",
     annulee: "Annulée",
     en_pause: "En pause",
@@ -81,6 +83,7 @@ export function libelle(valeur: string | null | undefined): string {
     cis: "CIS Controls",
     rgpd: "RGPD",
     manuel: "Manuel",
+    bluekango: "BlueKango",
     ia: "Intelligence artificielle",
     acces_repertoire: "Accès répertoires",
     acces_serveur: "Accès serveurs",

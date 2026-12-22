@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api, downloadFile } from "@/lib/api";
-import type { SI, Utilisateur } from "@/lib/types";
+import type { ConfigBKRead, SI, Utilisateur } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 import { ROLES } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
@@ -26,7 +26,7 @@ interface Sauvegarde {
 
 export default function Admin() {
   const { siActif, setSiActif } = useSis();
-  const [onglet, setOnglet] = useState<"si" | "utilisateurs" | "sauvegardes" | "journal">("si");
+  const [onglet, setOnglet] = useState<"si" | "utilisateurs" | "sauvegardes" | "journal" | "integration">("si");
   const [sis, setSis] = useState<SI[]>([]);
   const [utilisateurs, setUtilisateurs] = useState<Utilisateur[]>([]);
   const [journal, setJournal] = useState<Journal[]>([]);
@@ -120,6 +120,7 @@ export default function Admin() {
             <option value="utilisateurs">Utilisateurs</option>
             <option value="sauvegardes">Sauvegardes</option>
             <option value="journal">Journal d'audit</option>
+            <option value="integration">Intégrations</option>
           </Select>
         }
       />
@@ -225,6 +226,8 @@ export default function Admin() {
           />
         </Card>
       )}
+
+      {onglet === "integration" && <OngletIntegration setMessage={setMessage} />}
 
       <FormulaireSI open={creationSi} onClose={() => setCreationSi(false)} onEnregistre={charger} />
       <FormulaireSI
@@ -497,5 +500,124 @@ function ModaleMfa({ utilisateur, onClose, onEnregistre }: {
         </div>
       )}
     </Modal>
+  );
+}
+
+/** Onglet Intégrations : configuration du connecteur BlueKango (plan d'action). */
+function OngletIntegration({ setMessage }: { setMessage: (m: string | null) => void }) {
+  const [config, setConfig] = useState<ConfigBKRead | null>(null);
+  const [charge, setCharge] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+  const [form, setForm] = useState({ url: "", export_id: 13, login: "", mot_de_passe: "" });
+
+  useEffect(() => {
+    api
+      .get<ConfigBKRead>("/bluekango/config")
+      .then((c) => {
+        setConfig(c);
+        setForm({ url: c.url, export_id: c.export_id, login: c.login, mot_de_passe: "" });
+      })
+      .catch((e) => setErreur(e instanceof Error ? e.message : "Erreur"))
+      .finally(() => setCharge(true));
+  }, []);
+
+  async function enregistrer(e: FormEvent) {
+    e.preventDefault();
+    setOccupe(true);
+    setErreur(null);
+    setMessage(null);
+    try {
+      const c = await api.put<ConfigBKRead>("/bluekango/config", {
+        url: form.url,
+        export_id: Number(form.export_id),
+        login: form.login,
+        mot_de_passe: form.mot_de_passe || null,
+      });
+      setConfig(c);
+      setForm({ url: c.url, export_id: c.export_id, login: c.login, mot_de_passe: "" });
+      setMessage("Configuration BlueKango enregistrée.");
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    } finally {
+      setOccupe(false);
+    }
+  }
+
+  async function tester() {
+    setOccupe(true);
+    setErreur(null);
+    setMessage(null);
+    try {
+      const r = await api.post<{ ok: boolean; total: number | null }>("/bluekango/tester", {});
+      setMessage(
+        r.total != null
+          ? `Connexion BlueKango réussie — ${r.total} saisie(s) disponible(s) dans l'export.`
+          : "Connexion BlueKango réussie.",
+      );
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur");
+    } finally {
+      setOccupe(false);
+    }
+  }
+
+  if (!charge) return <Spinner />;
+  const dernier = config?.dernier_import as Record<string, unknown> | null;
+
+  return (
+    <div className="space-y-4">
+      <ErrorBanner message={erreur} />
+      <Card title="BlueKango — plan d'action">
+        <form onSubmit={enregistrer} className="max-w-2xl space-y-3">
+          <p className="text-sm text-slate-600">
+            Connecteur de lecture seule vers la plateforme BlueKango : un import manuel
+            (depuis le plan d'action) rapatrie les actions de la BlueApp choisie dans le
+            plan d'action de PilotageSI. Le mot de passe est chiffré avant enregistrement
+            et n'est jamais affiché.
+          </p>
+          <Field label="URL de base de la plateforme">
+            <Input value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} placeholder="https://app.bluekango.com/…/" required maxLength={300} />
+          </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="N° de l'export (BlueApp « Fiche action »)">
+              <Input type="number" min={1} value={form.export_id} onChange={(e) => setForm({ ...form, export_id: Number(e.target.value) })} required />
+            </Field>
+            <Field label="Compte de service (login API)">
+              <Input value={form.login} onChange={(e) => setForm({ ...form, login: e.target.value })} required maxLength={200} autoComplete="off" />
+            </Field>
+          </div>
+          <Field label={config?.configuree ? "Mot de passe (laisser vide pour conserver l'actuel)" : "Mot de passe"}>
+            <Input type="password" value={form.mot_de_passe} onChange={(e) => setForm({ ...form, mot_de_passe: e.target.value })} maxLength={300} autoComplete="new-password" />
+          </Field>
+          <div className="flex items-center gap-2 pt-1">
+            <Button type="submit" disabled={occupe}>{occupe ? "…" : "Enregistrer"}</Button>
+            <Button type="button" variant="secondary" onClick={tester} disabled={occupe || !config?.configuree}>
+              Tester la connexion
+            </Button>
+            <Badge className={config?.configuree ? "bg-green-100 text-green-800" : "bg-slate-100 text-slate-600"}>
+              {config?.configuree ? "Configurée" : "Non configurée"}
+            </Badge>
+          </div>
+        </form>
+      </Card>
+      <Card title="Dernier import">
+        {dernier ? (
+          <div className="space-y-1 text-sm text-slate-700">
+            <div>
+              Le {String(dernier.quand ?? dernier.date ?? "—")} : {String(dernier.creees ?? 0)} action(s)
+              créée(s), {String(dernier.mises_a_jour ?? 0)} mise(s) à jour
+              {Number(dernier.ignorees ?? 0) > 0 && `, ${String(dernier.ignorees)} ignorée(s)`}
+              {" "}sur {String(dernier.total ?? 0)} saisie(s).
+            </div>
+            <div className="text-2xs text-slate-400">
+              L'import incrémental n'interroge BlueKango que sur les saisies modifiées depuis cette date.
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-slate-500">Aucun import réalisé pour le moment.</p>
+        )}
+      </Card>
+    </div>
   );
 }

@@ -1,15 +1,34 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.core.deps import DbDep, UserDep, get_user_si_ids, require_roles
 from app.models.action import Action
 from app.models.si import RattachementSI
 from app.schemas.action import ActionCreate, ActionRead, ActionUpdate
-from app.services.si_service import filtre_si, get_si_ids, log_audit, set_si_ids
+from app.services.si_service import get_si_ids, log_audit, set_si_ids
 
 router = APIRouter(prefix="/actions", tags=["actions"], dependencies=[Depends(require_roles("dsi", "rssi", "direction", "auditeur", "utilisateur"))])
+
+
+def _filtre_action_si(query, ids_si: list[int], id_colonne):
+    """Filtre multi-SI adapté aux actions : une action **sans aucun rattachement SI**
+    (cas des actions importées BlueKango tant qu'aucun site n'a été apparié) reste
+    visible dans tous les périmètres."""
+    if not ids_si:
+        return query
+    rattachees = (
+        select(RattachementSI.objet_id)
+        .where(RattachementSI.objet_type == "action", RattachementSI.si_id.in_(ids_si))
+        .scalar_subquery()
+    )
+    toutes_rattachees = (
+        select(RattachementSI.objet_id)
+        .where(RattachementSI.objet_type == "action")
+        .scalar_subquery()
+    )
+    return query.where(or_(id_colonne.in_(rattachees), ~id_colonne.in_(toutes_rattachees)))
 
 
 async def _action_read(db, action: Action) -> ActionRead:
@@ -39,7 +58,7 @@ async def liste_actions(
 
     query = select(Action).order_by(Action.date_cible.is_(None), Action.date_cible, Action.id.desc())
     perimetre = await get_user_si_ids(db, user)
-    query = filtre_si(query, "action", perimetre, Action.id)
+    query = _filtre_action_si(query, perimetre, Action.id)
     if etat:
         query = query.where(Action.etat == etat)
     if origine:
@@ -59,7 +78,10 @@ async def liste_actions(
                 RattachementSI.objet_type == "action", RattachementSI.si_id == si_id
             )
         )).all())
-        actions = [a for a in actions if a.id in ids]
+        ayant_rattachement = set((await db.scalars(
+            select(RattachementSI.objet_id).where(RattachementSI.objet_type == "action")
+        )).all())
+        actions = [a for a in actions if a.id in ids or a.id not in ayant_rattachement]
     return [await _action_read(db, a) for a in actions]
 
 

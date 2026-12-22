@@ -82,6 +82,7 @@ MIGRATIONS_COLONNES = (
     ("budget_ligne", "nature", "TEXT DEFAULT 'investissement'"),
     ("utilisateur", "otp_secret", "TEXT"),
     ("utilisateur", "otp_actif", "INTEGER DEFAULT 0"),
+    ("action", "source_data", "TEXT"),
 )
 
 

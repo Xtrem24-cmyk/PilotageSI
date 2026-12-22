@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { api } from "@/lib/api";
-import type { Action } from "@/lib/types";
+import type { Action, ConfigBKRead, ResultatImportBK } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import Kanban from "@/components/Kanban";
 import type { ColonneKanban } from "@/components/Kanban";
@@ -19,7 +19,9 @@ const COULEUR_PRIORITE: Record<string, string> = {
 const COULEUR_ETAT: Record<string, string> = {
   a_faire: "bg-slate-200 text-slate-700",
   en_cours: "bg-blue-100 text-blue-800",
+  bloquee: "bg-amber-100 text-amber-800",
   terminee: "bg-green-100 text-green-800",
+  abandonnee: "bg-slate-100 text-slate-500",
   annulee: "bg-slate-100 text-slate-500",
 };
 
@@ -40,6 +42,8 @@ export default function PlanActions() {
   const [creation, setCreation] = useState(false);
   const [vue, setVue] = useState<"tableau" | "kanban">("tableau");
   const [groupe, setGroupe] = useState<Groupe>("etat");
+  const [configBK, setConfigBK] = useState<ConfigBKRead | null>(null);
+  const [importBK, setImportBK] = useState(false);
 
   const charger = useCallback(() => {
     const extra: Record<string, string> = {};
@@ -55,6 +59,11 @@ export default function PlanActions() {
   }, [siActif, filtres]);
 
   useEffect(charger, [charger]);
+
+  // La configuration BlueKango n'est visible que des rôles admin/dsi (403 sinon)
+  useEffect(() => {
+    api.get<ConfigBKRead>("/bluekango/config").then(setConfigBK).catch(() => setConfigBK(null));
+  }, []);
 
   async function majEtat(a: Action, etat: string) {
     try {
@@ -119,6 +128,9 @@ export default function PlanActions() {
         subtitle="Vue principale : toutes les actions, toutes origines confondues (projets, HAS, NIS2, audits, risques…)"
         actions={
           <div className="flex gap-2">
+            {configBK?.configuree && (
+              <Button variant="secondary" onClick={() => setImportBK(true)}>Importer BlueKango</Button>
+            )}
             <Button variant="secondary" onClick={() => downloadFile("/ops/exports/actions?format_export=xlsx")}>Export Excel</Button>
             <Button onClick={() => setCreation(true)}>+ Nouvelle action</Button>
           </div>
@@ -218,6 +230,12 @@ export default function PlanActions() {
         action={edition}
         onClose={() => { setCreation(false); setEdition(null); }}
         onEnregistre={charger}
+      />
+      <ModalImportBK
+        open={importBK}
+        onClose={() => setImportBK(false)}
+        config={configBK}
+        onImporte={charger}
       />
     </div>
   );
@@ -321,11 +339,147 @@ function FormulaireAction({ open, action, onClose, onEnregistre }: {
             ))}
           </div>
         </Field>
+        {action && <BlocSourceBK action={action} />}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
           <Button type="submit">Enregistrer</Button>
         </div>
       </form>
     </Modal>
+  );
+}
+
+function ModalImportBK({ open, onClose, config, onImporte }: {
+  open: boolean;
+  onClose: () => void;
+  config: ConfigBKRead | null;
+  onImporte: () => void;
+}) {
+  const [depuisDernier, setDepuisDernier] = useState(true);
+  const [enCours, setEnCours] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [resultat, setResultat] = useState<ResultatImportBK | null>(null);
+
+  useEffect(() => {
+    if (open) { setErreur(null); setResultat(null); setDepuisDernier(true); }
+  }, [open]);
+
+  async function importer() {
+    setEnCours(true);
+    setErreur(null);
+    try {
+      const r = await api.post<ResultatImportBK>("/bluekango/importer", { depuis_dernier: depuisDernier });
+      setResultat(r);
+      onImporte();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    } finally {
+      setEnCours(false);
+    }
+  }
+
+  return (
+    <Modal open={open} title="Importer les actions BlueKango" onClose={onClose}>
+      <ErrorBanner message={erreur} />
+      {resultat ? (
+        <div className="space-y-3">
+          <div className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-800">
+            Import terminé : {resultat.creees} action(s) créée(s), {resultat.mises_a_jour} mise(s) à jour
+            {resultat.ignorees > 0 && `, ${resultat.ignorees} ignorée(s)`} sur {resultat.total} saisie(s) BlueKango.
+          </div>
+          {resultat.erreurs.length > 0 && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              <ul className="list-disc pl-4">
+                {resultat.erreurs.map((e, i) => <li key={i}>{e}</li>)}
+              </ul>
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setResultat(null)}>Nouvel import</Button>
+            <Button onClick={onClose}>Fermer</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">
+            Les saisies de la BlueApp n° {config?.export_id} sont importées dans le plan d'action
+            (références <span className="font-mono text-2xs">BK-…</span>). BlueKango reste la source de
+            vérité : les champs mappés (intitulé, état, priorité, dates, pilote) sont écrasés à chaque
+            import ; les éléments locaux de PilotageSI (rattachements SI, preuves, avancement) sont préservés.
+          </p>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={depuisDernier} onChange={(e) => setDepuisDernier(e.target.checked)} />
+            Uniquement les modifications depuis le dernier import
+            {config?.dernier_import && (
+              <span className="text-2xs text-slate-400">
+                (dernier : {String((config.dernier_import as Record<string, unknown>).quand ?? "—")})
+              </span>
+            )}
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={onClose}>Annuler</Button>
+            <Button onClick={importer} disabled={enCours}>{enCours ? "Import en cours…" : "Lancer l'import"}</Button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+/** Métadonnées brutes de la saisie BlueKango d'origine (lecture seule). */
+function BlocSourceBK({ action }: { action: Action }) {
+  if (action.origine !== "bluekango" || !action.source_data) return null;
+  let source: Record<string, unknown>;
+  try {
+    source = JSON.parse(action.source_data);
+  } catch {
+    return null;
+  }
+  const texte = (cle: string): string => {
+    const v = source[cle];
+    if (v == null || v === "") return "";
+    return Array.isArray(v) ? v.map(String).join(", ") : String(v);
+  };
+  const pilotes = texte("pilotes_choix_multiple_possible");
+  const sites = texte("sites_concernes_choix_multiple_possible");
+  const services = texte("services_concernes_choix_multiple_possible");
+  const journal = Array.isArray(source["tdc_3043"]) ? (source["tdc_3043"] as Record<string, unknown>[]) : [];
+  const lignes: [string, string][] = [
+    ["N° de saisie BK", texte("n_de_saisie")],
+    ["Statut BlueKango", texte("statut_2") || texte("statut")],
+    ["Pilote(s) BK", pilotes],
+    ["Priorité BK", texte("priorite")],
+    ["Sites concernés", sites],
+    ["Services concernés", services],
+    ["Instances", texte("instances")],
+    ["Processus", texte("processus")],
+    ["Éléments de preuve", texte("elements_de_preuve")],
+    ["Déclarant", texte("utilisateur_declarant")],
+  ].filter(([, v]) => v !== "") as [string, string][];
+
+  return (
+    <div className="rounded-md border border-border bg-slate-50 p-3">
+      <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+        Source BlueKango (écrasée à chaque import)
+      </div>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        {lignes.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-slate-500">{k}</dt>
+            <dd className="text-slate-700">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {journal.length > 0 && (
+        <div className="mt-2">
+          <div className="text-xs font-semibold text-slate-500">Journal de suivi BK ({journal.length})</div>
+          <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-2xs text-slate-600">
+            {journal.map((e, i) => (
+              <li key={i}>{String(e["date"] ?? "")} — {String(e["nomprenom"] ?? "")} : {String(e["nouveau_commentaire"] ?? "")}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
