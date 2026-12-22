@@ -20,7 +20,7 @@ import json
 import logging
 import unicodedata
 import urllib.request
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,7 +83,7 @@ async def ecrire_config(
 
 
 def _requete(url: str, entetes: dict, timeout: int = TIMEOUT_DEFAUT) -> bytes:
-    requete = urllib.request.Request(url, headers={"User-Agent": "PilotageSI/0.15", **entetes})
+    requete = urllib.request.Request(url, headers={"User-Agent": "PilotageSI/0.16 (BlueKango)", **entetes})
     with urllib.request.urlopen(requete, timeout=timeout) as reponse:
         return reponse.read()
 
@@ -128,7 +128,33 @@ def exporter_saisies(
 # ------------------------------------------------------------------- mappages
 
 
-def sans_accents(texte: str) -> str:
+def _en_texte(valeur) -> str | None:
+    """Convertit n'importe quelle valeur BK en texte simple.
+
+    L'export BlueKango peut renvoyer une chaîne, une liste (choix multiple,
+    parfois même pour un champ à choix unique) ou un dictionnaire ; cette
+    fonction garantit qu'aucun traitement en aval ne reçoive autre chose
+    qu'une chaîne (ou None).
+    """
+    if valeur is None:
+        return None
+    if isinstance(valeur, str):
+        return valeur.strip() or None
+    if isinstance(valeur, (int, float, bool)):
+        return str(valeur)
+    if isinstance(valeur, dict):
+        valeur = list(valeur.values())
+    if isinstance(valeur, list):
+        elements = [_en_texte(e) for e in valeur]
+        elements = [e for e in elements if e]
+        if not elements:
+            return None
+        return elements[0] if len(elements) == 1 else " ; ".join(elements)
+    return str(valeur).strip() or None
+
+
+def sans_accents(texte) -> str:
+    texte = _en_texte(texte) or ""
     return "".join(
         c for c in unicodedata.normalize("NFKD", texte.lower().strip()) if not unicodedata.combining(c)
     )
@@ -175,7 +201,9 @@ MAP_PRIORITES = {
 }
 
 
-def mapper_statut(valeur: str | None) -> str:
+def mapper_statut(valeur) -> str:
+    if isinstance(valeur, list):
+        valeur = _en_texte(valeur)
     if not valeur:
         return "a_faire"
     cle = sans_accents(valeur).replace(" ", "_").replace("-", "_")
@@ -198,7 +226,9 @@ def mapper_statut(valeur: str | None) -> str:
     return MAP_STATUTS.get(cle, "a_faire")
 
 
-def mapper_priorite(valeur: str | None) -> str:
+def mapper_priorite(valeur) -> str:
+    if isinstance(valeur, list):
+        valeur = _en_texte(valeur)
     if not valeur:
         return "moyenne"
     cle = sans_accents(valeur).replace(" ", "_")
@@ -222,6 +252,8 @@ def mapper_priorite(valeur: str | None) -> str:
 
 def normalise_date(valeur) -> str | None:
     """Timestamp (s), dd/mm/yyyy ou yyyy-mm-dd → 'YYYY-MM-DD'."""
+    if isinstance(valeur, (list, dict)):
+        valeur = _en_texte(valeur)
     if valeur is None or valeur == "":
         return None
     if isinstance(valeur, (int, float)):
@@ -242,17 +274,36 @@ def normalise_date(valeur) -> str | None:
         return None
 
 
+CLE_NOMS_DICT = ("nomprenom", "nom_prenom", "nomPrenom", "nom", "prenom", "libelle", "name", "value")
+
+
 def extraire_noms(valeur) -> list[str]:
-    """Champ à choix multiple BK (liste ou texte séparé par ; / ,) → liste de noms."""
+    """Champ à choix multiple BK (liste ou texte séparé par ; / ,) → liste de noms.
+
+    Les éléments de liste peuvent être des chaînes ou des dictionnaires
+    ({"nomprenom": …}, {"nom": …, "prenom": …}…) — l'export BK varie selon
+    la configuration de la BlueApp.
+    """
     if valeur is None:
         return []
+    if isinstance(valeur, dict):
+        valeur = [valeur]
     if isinstance(valeur, list):
         elements = valeur
     else:
-        elements = str(valeur).replace("\n", ";").split(";")
+        elements = str(valeur).replace("\n", ";").replace(",", ";").split(";")
     noms = []
     for element in elements:
-        nom = str(element).strip()
+        if isinstance(element, dict):
+            nom = None
+            for cle in CLE_NOMS_DICT:
+                if element.get(cle):
+                    nom = str(element[cle]).strip()
+                    break
+            if nom is None:
+                nom = " ".join(str(v) for v in element.values() if v).strip()
+        else:
+            nom = str(element).strip()
         if nom:
             noms.append(nom)
     return noms
@@ -291,23 +342,23 @@ async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: li
 
     for entree in saisies:
         try:
-            n_saisie = int(entree.get("n_de_saisie"))
+            n_saisie = int(_en_texte(entree.get("n_de_saisie")))
         except (TypeError, ValueError):
             ignorees += 1
-            erreurs.append(f"Saisie sans n° exploitable : {str(entree.get('concat_n_et_nom_de_laction') or '?')}")
+            erreurs.append(f"Saisie sans n° exploitable : {entree.get('concat_n_et_nom_de_laction') or '?'}")
             continue
 
         libelle = (
-            entree.get("concat_n_et_nom_de_laction")
-            or entree.get("nom_de_laction_pour_avoir_de_laide_pour_formuler_v")
+            _en_texte(entree.get("concat_n_et_nom_de_laction"))
+            or _en_texte(entree.get("nom_de_laction_pour_avoir_de_laide_pour_formuler_v"))
             or f"Action BK n° {n_saisie}"
         )
         description = " \n\n".join(
             partie
             for partie in (
-                entree.get("objectif_pour_avoir_de_laide_pour_formuler_votre_o"),
-                entree.get("description_de_laction_ne_pas_utiliser") or None,
-                entree.get("commentaire") or None,
+                _en_texte(entree.get("objectif_pour_avoir_de_laide_pour_formuler_votre_o")),
+                _en_texte(entree.get("description_de_laction_ne_pas_utiliser")),
+                _en_texte(entree.get("commentaire")),
             )
             if partie
         ) or None
@@ -406,8 +457,9 @@ async def importer_depuis_api(db: AsyncSession, utilisateur_id: int | None, depu
     if param is None:
         param = Parametre(cle=CLE_DERNIER_IMPORT, valeur="")
         db.add(param)
+    maintenant = datetime.now(UTC)
     param.valeur = json.dumps(
-        {"date": datetime.utcnow().strftime("%Y-%m-%d"), "quand": datetime.utcnow().isoformat(timespec="seconds"), **resultat},
+        {"date": maintenant.strftime("%Y-%m-%d"), "quand": maintenant.isoformat(timespec="seconds"), **resultat},
         ensure_ascii=False,
     )
     return resultat

@@ -301,3 +301,103 @@ def test_mapping_statuts_priorites_dates():
     assert bluekango_service.normalise_date("2026-06-30T14:00:00") == "2026-06-30"
     assert bluekango_service.normalise_date(None) is None
     assert bluekango_service.normalise_date("") is None
+
+
+def test_champs_listes_choix_multiple(client, auth_headers, monkeypatch):
+    """L'export BlueKango renvoie certains champs sous forme de listes
+    (parfois même pour un champ à choix unique) et de dictionnaires :
+    l'import doit rester robuste (corrige « 'list' object has no attribute
+    'lower' » observé sur un premier import réel)."""
+    saisies = [
+        {
+            "n_de_saisie": 201,
+            "statut": ["En cours"],
+            "statut_2": ["En cours"],
+            "concat_n_et_nom_de_laction": ["201 - Action en liste"],
+            "nom_de_laction_pour_avoir_de_laide_pour_formuler_v": None,
+            "objectif_pour_avoir_de_laide_pour_formuler_votre_o": ["Objectif", "complément"],
+            "pilotes_choix_multiple_possible": ["Martin Sophie", "Durand Paul"],
+            "priorite": ["Haute"],
+            "date_de_fin_previsionnelle": ["30/06/2026"],
+            "date_de_fin_reelle": [],
+            "sites_concernes_choix_multiple_possible": ["EHPAD Vihiers", "SSIAD"],
+            "tdc_3043": [
+                {"nomprenom": "Martin Sophie", "date": "10/04/2026", "nouveau_commentaire": "Point OK"}
+            ],
+        },
+        {
+            "n_de_saisie": 202,
+            "statut": "Clôturée",
+            "concat_n_et_nom_de_laction": "202 - Pilote en dictionnaire",
+            "pilotes_choix_multiple_possible": [{"nomprenom": "Martin Sophie"}],
+            "priorite": None,
+            "date_de_fin_previsionnelle": None,
+            "sites_concernes_choix_multiple_possible": None,
+        },
+    ]
+
+    def faux_export(url, jeton, export_id, since=None, timeout=bluekango_service.TIMEOUT_DEFAUT):
+        return json.loads(json.dumps(saisies))
+
+    monkeypatch.setattr(bluekango_service, "obtenir_jeton", lambda *a, **k: "jeton-factice")
+    monkeypatch.setattr(bluekango_service, "exporter_saisies", faux_export)
+
+    # La configuration est purgée par test_import_sans_config → on la repose
+    reponse = client.put(
+        "/api/v1/bluekango/config",
+        json={
+            "url": "https://app.bluekango.com/hplh_Levre/",
+            "export_id": 13,
+            "login": "svc-api",
+            "mot_de_passe": "S3cret!",
+        },
+        headers=auth_headers,
+    )
+    assert reponse.status_code == 200, reponse.text
+
+    reponse = client.post(
+        "/api/v1/bluekango/importer",
+        json={"depuis_dernier": False},
+        headers=auth_headers,
+    )
+    assert reponse.status_code == 200, reponse.text
+    resultat = reponse.json()
+    assert resultat["creees"] == 2, resultat
+    assert resultat["erreurs"] == []
+
+    reponse = client.get("/api/v1/actions?limite=1000", headers=auth_headers)
+    actions = {a["reference"]: a for a in reponse.json() if a["reference"] in ("BK-201", "BK-202")}
+
+    a201 = actions["BK-201"]
+    assert a201["libelle"] == "201 - Action en liste"
+    assert a201["etat"] == "en_cours"
+    assert a201["priorite"] == "haute"
+    assert a201["date_cible"] == "2026-06-30"
+    assert a201["responsable_id"] is not None  # premier pilote apparié
+    assert 2 in a201["si_ids"] and 4 in a201["si_ids"]  # deux sites appariés
+    source = json.loads(a201["source_data"])
+    assert source["tdc_3043"][0]["nouveau_commentaire"] == "Point OK"
+
+    a202 = actions["BK-202"]
+    assert a202["etat"] == "terminee"
+    assert a202["priorite"] == "moyenne"  # None → valeur par défaut
+    assert a202["responsable_id"] is not None  # pilote fourni en dictionnaire
+
+
+def test_utilitaires_valeurs_non_simples():
+    """_en_texte : listes, dictionnaires, valeurs vides → chaînes ou None."""
+    f = bluekango_service._en_texte
+    assert f(["En cours"]) == "En cours"
+    assert f(["A", "B"]) == "A ; B"
+    assert f([]) is None
+    assert f({"nomprenom": "Martin Sophie"}) == "Martin Sophie"
+    assert f(None) is None
+    assert f("  ") is None
+    assert f(1750118400) == "1750118400"
+
+    assert bluekango_service.mapper_statut(["Clôturée"]) == "terminee"
+    assert bluekango_service.mapper_priorite(["Urgente"]) == "critique"
+    assert bluekango_service.extraire_noms([{"nom": "Martin", "prenom": "Sophie"}]) == ["Martin"]
+    assert bluekango_service.extraire_noms("Martin Sophie;Durand Paul") == ["Martin Sophie", "Durand Paul"]
+    assert bluekango_service.extraire_noms(None) == []
+    assert bluekango_service.normalise_date(["30/06/2026"]) == "2026-06-30"
