@@ -20,7 +20,7 @@ import json
 import logging
 import unicodedata
 import urllib.request
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -457,8 +457,9 @@ async def importer_depuis_api(db: AsyncSession, utilisateur_id: int | None, depu
     if param is None:
         param = Parametre(cle=CLE_DERNIER_IMPORT, valeur="")
         db.add(param)
+    maintenant = datetime.now(UTC)
     param.valeur = json.dumps(
-        {"date": datetime.utcnow().strftime("%Y-%m-%d"), "quand": datetime.utcnow().isoformat(timespec="seconds"), **resultat},
+        {"date": maintenant.strftime("%Y-%m-%d"), "quand": maintenant.isoformat(timespec="seconds"), **resultat},
         ensure_ascii=False,
     )
     return resultat
