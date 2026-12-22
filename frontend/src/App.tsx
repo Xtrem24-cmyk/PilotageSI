@@ -21,6 +21,7 @@ import Rgpd from "@/pages/Rgpd";
 import Veille from "@/pages/Veille";
 import BlueKango from "@/pages/BlueKango";
 import ActionDetail from "@/pages/ActionDetail";
+import SuiviProjets from "@/pages/SuiviProjets";
 
 function Protege() {
   const { me, charge } = useAuth();
@@ -57,6 +58,7 @@ export default function App() {
           <Route path="/veille" element={<Veille />} />
           <Route path="/bluekango" element={<BlueKango />} />
           <Route path="/bluekango/:id" element={<ActionDetail />} />
+          <Route path="/suivi-projets" element={<SuiviProjets />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -401,3 +401,103 @@ def test_utilitaires_valeurs_non_simples():
     assert bluekango_service.extraire_noms("Martin Sophie;Durand Paul") == ["Martin Sophie", "Durand Paul"]
     assert bluekango_service.extraire_noms(None) == []
     assert bluekango_service.normalise_date(["30/06/2026"]) == "2026-06-30"
+
+
+def test_import_projet_lie_taches_synthese(client, auth_headers, monkeypatch):
+    """Chaque action BlueKango est adossée à un vrai projet (tâches / budget /
+    Gantt / documents) : l'import crée le projet lié, le met à jour au fil des
+    imports (statut, dates, avancement) et la synthèse commune Projets +
+    BlueKango l'expose. Le projet BK n'apparaît pas dans la liste des projets
+    manuels (rubrique Projets)."""
+    saisies = [
+        {
+            "n_de_saisie": 301,
+            "statut": "En cours",
+            "statut_2": "En cours",
+            "concat_n_et_nom_de_laction": "301 - Refonte du plan de sauvegarde",
+            "nom_de_laction_pour_avoir_de_laide_pour_formuler_v": "Refonte du plan de sauvegarde",
+            "pilotes_choix_multiple_possible": "Martin Sophie",
+            "priorite": "Haute",
+            "date_de_debut": "02/03/2026",
+            "date_de_fin_previsionnelle": "31/12/2099",
+            "sites_concernes_choix_multiple_possible": "EHPAD Vihiers",
+        },
+    ]
+
+    def faux_export(url, jeton, export_id, since=None, timeout=bluekango_service.TIMEOUT_DEFAUT):
+        return json.loads(json.dumps(saisies))
+
+    monkeypatch.setattr(bluekango_service, "obtenir_jeton", lambda *a, **k: "jeton-factice")
+    monkeypatch.setattr(bluekango_service, "exporter_saisies", faux_export)
+
+    # La configuration est purgée par test_import_sans_config → on la repose
+    reponse = client.put(
+        "/api/v1/bluekango/config",
+        json={"url": "https://app.bluekango.com/hplh_Levre/", "export_id": 13, "login": "svc-api", "mot_de_passe": "S3cret!"},
+        headers=auth_headers,
+    )
+    assert reponse.status_code == 200, reponse.text
+
+    # --- 1er import : création de l'action ET du projet lié
+    reponse = client.post("/api/v1/bluekango/importer", json={"depuis_dernier": False}, headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["creees"] == 1
+
+    action = _action_par_reference(client, auth_headers, "BK-301")
+    assert action is not None
+    assert action["projet_id"] is not None
+    id_projet = action["projet_id"]
+
+    reponse = client.get(f"/api/v1/projets/{id_projet}", headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+    projet = reponse.json()
+    assert projet["nom"] == "301 - Refonte du plan de sauvegarde"
+    assert projet["origine"] == "bluekango"
+    assert projet["objet_origine_id"] == 301
+    assert projet["statut"] == "en_cours"
+    assert projet["date_debut"] == "2026-03-02"
+    assert projet["date_fin"] == "2099-12-31"
+    assert projet["code"] and projet["code"].startswith("PRJ-")
+
+    # Liste des projets manuels : le projet BK est exclu par défaut
+    reponse = client.get("/api/v1/projets", headers=auth_headers)
+    assert reponse.status_code == 200
+    assert all(p["origine"] != "bluekango" for p in reponse.json())
+    # ...mais accessible explicitement
+    reponse = client.get("/api/v1/projets?origine=bluekango", headers=auth_headers)
+    assert any(p["id"] == id_projet for p in reponse.json())
+
+    # Une tâche sur le projet → visible dans la synthèse (charges)
+    reponse = client.post(
+        f"/api/v1/projets/{id_projet}/taches",
+        json={"libelle": "Recenser les applications", "charge_prevue": 3, "charge_reelle": 1, "avancement": 50},
+        headers=auth_headers,
+    )
+    assert reponse.status_code == 201, reponse.text
+
+    reponse = client.get("/api/v1/projets/synthese", headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+    synthese = {s["id"]: s for s in reponse.json()}
+    ligne = synthese[id_projet]
+    assert ligne["origine"] == "bluekango"
+    assert ligne["statut"] == "en_cours"
+    assert ligne["charge_prevue"] == 3
+    assert ligne["charge_reelle"] == 1
+    assert ligne["nb_taches"] == 1
+    assert ligne["en_retard"] is False  # échéance future (2099-12-31)
+
+    # --- 2e import : BK clôture la saisie → action et projet terminés
+    saisies[0]["statut"] = "Clôturée"
+    saisies[0]["statut_2"] = "Clôturée"
+    reponse = client.post("/api/v1/bluekango/importer", json={"depuis_dernier": True}, headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+    assert reponse.json()["mises_a_jour"] == 1
+
+    action = _action_par_reference(client, auth_headers, "BK-301")
+    assert action["etat"] == "terminee"
+    assert action["avancement"] == 100
+    assert action["projet_id"] == id_projet  # même projet réutilisé (pas de doublon)
+    reponse = client.get(f"/api/v1/projets/{id_projet}", headers=auth_headers)
+    projet = reponse.json()
+    assert projet["statut"] == "termine"
+    assert projet["avancement"] == 100

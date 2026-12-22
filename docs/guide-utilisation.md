@@ -49,7 +49,8 @@ colonne enregistre immédiatement le changement (par exemple passer une action �
 | **Conformité (NIS2)** | Référentiels NIS2, ISO 27001, HDS, ANSSI, CIS Controls. Évaluation par mesure (Applicable, Mis en œuvre, Partiellement, Non mis en œuvre, Non applicable), niveaux de maturité 0 à 5, gap analysis et plan de remédiation, preuves et actions rattachées |
 | **Certification HAS** | Référentiel (chapitres, critères, sous-critères), évaluations Conforme / Partiellement conforme / Non conforme / Non évalué, plans d'actions, preuves. Taux de conformité calculé « conforme + 0,5 × partiellement / évalués » avec code couleur : **vert ≥ 75 %**, **jaune ≥ 50 %**, **rouge < 50 %** (KPI global et taux par chapitre) |
 | **Risques** | Registre (impact × vraisemblance = criticité), scénarios brut/net consultables dans la fiche du risque, matrice heatmap, liste des risques critiques. Chaque risque déclenche des **actions d'atténuation** et des **preuves** (depuis sa fiche, avec pièces jointes vers la GED) ; les rattachements SI sont gérables dans la fiche |
-| **BlueKango** *(rubrique Pilotage)* | Rubrique dédiée aux actions importées de la plateforme **BlueKango** (plan d'action qualité) : import manuel via l'API BlueKango, vues Tableau/Kanban (état, priorité), fiche détaillée par action (traitement, preuves/PJ → GED, métadonnées BK). Le détail de la configuration et des règles d'import est dans la section « Intégration BlueKango » |
+| **BlueKango** *(rubrique Pilotage)* | Rubrique dédiée aux actions importées de la plateforme **BlueKango** (plan d'action qualité) : import manuel via l'API BlueKango, vues Tableau/Kanban (état, priorité), fiche détaillée par action **adossée à un projet** (tâches/sous-étapes, budget détaillé, Gantt, documents GED — exactement comme la fiche projet), preuves/PJ → GED, métadonnées BK. Le détail de la configuration et des règles d'import est dans la section « Intégration BlueKango » |
+| **Suivi des projets** *(rubrique Pilotage)* | **Tableau de bord commun Projets + BlueKango** : KPI (avancement moyen, en retard, budgets, charges), **Gantt commun** (chaque projet/action = une barre) et tableau de synthèse détaillée — avancement, nombre de tâches, budget prévu/engagé, charge prévue/réelle, échéances. Clic sur une ligne : ouverture de la fiche (projet ou action BlueKango) |
 | **Veille CVE** | Import des bulletins de vulnérabilités du **CERT-FR** (flux RSS en un clic, ou import d'un fichier XML pour un usage 100 % hors ligne, ou saisie manuelle). Chaque bulletin (avis/alerte, référence CERTFR-…, identifiants CVE détectés automatiquement) suit un workflow : **Nouvelle → Non concerné → Concerné → En cours → Traité**, avec responsable, score CVSS, notes d'analyse, **actions** (plan d'actions, origine « Veille CVE ») et **preuves/pièces jointes** intégrées à la GED |
 | **RGPD** | Registre des traitements : **AIPD** (analyse d'impact) avec risques propres et **mesures de protection** issues d'un catalogue de 19 mesures CNIL/ANSSI (ou saisie libre ; statuts prévue / en cours / mise en œuvre / non retenue), documents GED liés à l'AIPD ; **autorisations spécifiques** (IA, accès répertoires, serveurs…) avec workflow d'approbation par étapes ; **chartes** informatiques avec suivi des acceptations |
 | **GED** | Documents catégorisés (HAS, NIS2, Projets, Cartographie, Procédures, Contrats, Audits, Preuves), versionning complet (auteur, date), recherche plein texte, téléchargement, archivage. La sélection d'un **dossier** dans la colonne de gauche filtre immédiatement la liste des fichiers à droite |
@@ -129,6 +130,17 @@ dans le plan d'actions général), avec le même fonctionnement que les **Projet
   **« Preuves et pièces jointes »** (fichiers intégrés automatiquement à la GED), carte
   **« Source BlueKango »** (métadonnées BK en lecture seule : n° de saisie, statut, pilotes,
   sites, journal de suivi BK) ;
+- **projet lié** : chaque action importée est adossée automatiquement à un projet
+  (référence `PRJ-AAAA-NNNN`, origine « bluekango ») qui apporte **exactement le même
+  fonctionnement que la fiche projet** : diagramme de **Gantt**, **tâches** avec sous-étapes
+  hiérarchiques, affectation, commentaires et jalons, **budget détaillé** par exercice
+  (exploitation/investissement) avec pièces jointes → GED, **documents du projet (GED)**.
+  Le projet est créé à l'import et **synchronisé** ensuite (intitulé, statut, priorité,
+  dates, avancement à 100 % si l'action est terminée) ; une action importée avant cette
+  évolution est rattachée à son projet au prochain import ;
+- **tableau de bord commun « Suivi des projets »** (menu Pilotage, après BlueKango) : synthèse
+  des projets **et** des actions BlueKango — KPI, Gantt commun, tableau détaillé avec budgets
+  et charges (voir le module « Suivi des projets ») ;
 - rappel : BlueKango reste la source de vérité — au prochain import, les champs mappés sont
   écrasés, mais votre traitement local (état/avancement modifiés, rattachements SI) est
   conservé tant que BK ne l'a pas changé lui-même.

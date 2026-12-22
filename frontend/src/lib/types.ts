@@ -33,7 +33,30 @@ export interface Projet {
   priorite: string;
   statut: string;
   avancement: number;
+  origine?: string;
+  objet_origine_id?: number | null;
   si_ids: number[];
+}
+
+/** Ligne du tableau de bord commun Projets + BlueKango (GET /projets/synthese) */
+export interface SuiviProjet {
+  id: number;
+  code: string | null;
+  nom: string;
+  origine: string;
+  statut: string;
+  priorite: string;
+  date_debut: string | null;
+  date_fin: string | null;
+  avancement: number;
+  budget_prevu: number;
+  budget_engage: number;
+  charge_prevue: number;
+  charge_reelle: number;
+  nb_taches: number;
+  en_retard: boolean;
+  /** Pour un projet d'origine bluekango : id de l'action liée (fiche BK) */
+  action_id?: number | null;
 }
 
 export interface BudgetLigne {
@@ -109,6 +132,7 @@ export interface Action {
   responsable_nom?: string | null;
   /** Données brutes de la saisie BlueKango d'origine (JSON), actions importées uniquement */
   source_data?: string | null;
+  projet_id?: number | null;
 }
 
 export interface ConfigBKRead {

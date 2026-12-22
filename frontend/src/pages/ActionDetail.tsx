@@ -6,6 +6,7 @@ import type { Action, Preuve } from "@/lib/types";
 import { Badge, Button, Card, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { ETATS_ACTION, PRIORITES, dateFr, libelle, octets } from "@/lib/format";
 import { useSis } from "@/hooks/useSis";
+import ProjetDetail from "@/pages/ProjetDetail";
 
 const COULEUR_ETAT: Record<string, string> = {
   a_faire: "bg-slate-200 text-slate-700",
@@ -52,6 +53,38 @@ export default function ActionDetail() {
 
   if (erreur) return <ErrorBanner message={erreur} />;
   if (!action) return <Spinner />;
+
+  // L'action est adossée à un projet (tâches / budget / Gantt / documents) : la
+  // fiche délègue à la page projet, avec les cartes BlueKango en sections
+  // additionnelles. Même fonctionnement que la fiche d'un projet manuel.
+  if (action.projet_id) {
+    return (
+      <ProjetDetail
+        projetId={action.projet_id}
+        retour={{ to: "/bluekango", label: "Retour à la rubrique BlueKango" }}
+      >
+        <div className="mt-6 grid grid-cols-1 gap-4">
+          <CartePreuves preuves={preuves} onAjouter={() => setPreuveOuverte(true)} onSupprimer={supprimerPreuve} />
+          <Card title="Source BlueKango">
+            <BlocSourceBK action={action} />
+          </Card>
+        </div>
+        <ModalEdition
+          open={edition}
+          action={action}
+          onClose={() => setEdition(false)}
+          onEnregistre={charger}
+        />
+        <FormulairePreuve
+          open={preuveOuverte}
+          objetId={actionId}
+          siId={siActif}
+          onClose={() => setPreuveOuverte(false)}
+          onEnregistre={charger}
+        />
+      </ProjetDetail>
+    );
+  }
 
   async function patch(champs: Partial<Action>) {
     try {
@@ -123,46 +156,7 @@ export default function ActionDetail() {
       {action.description && <p className="mt-4 whitespace-pre-line text-sm text-slate-600">{action.description}</p>}
 
       <div className="mt-6 grid grid-cols-1 gap-4">
-        <Card
-          title="Preuves et pièces jointes"
-          actions={<Button size="sm" onClick={() => setPreuveOuverte(true)}>📎 Ajouter une preuve / PJ</Button>}
-        >
-          {preuves.length === 0 ? (
-            <p className="text-sm text-slate-400">Aucune preuve rattachée. Les fichiers ajoutés sont automatiquement intégrés à la GED (catégorie Preuves).</p>
-          ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border text-left text-xs uppercase text-slate-500">
-                  <th className="px-2 py-2">Preuve</th>
-                  <th className="px-2 py-2">Fichier</th>
-                  <th className="px-2 py-2">Obtenue le</th>
-                  <th className="px-2 py-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {preuves.map((p) => (
-                  <tr key={p.id} className="border-b border-slate-100">
-                    <td className="px-2 py-2">
-                      {p.nom}
-                      {p.description && <div className="text-2xs text-slate-400">{p.description}</div>}
-                    </td>
-                    <td className="px-2 py-2 text-xs">
-                      {p.nom_fichier ? (
-                        <button className="text-primary hover:underline" onClick={() => downloadFile(`/preuves/${p.id}/telecharger`)}>
-                          {p.nom_fichier} ({octets(p.taille_octets ?? 0)})
-                        </button>
-                      ) : "—"}
-                    </td>
-                    <td className="px-2 py-2">{dateFr(p.date_obtention)}</td>
-                    <td className="px-2 py-2 text-right">
-                      <Button size="sm" variant="ghost" onClick={() => supprimerPreuve(p)}>✕</Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </Card>
+        <CartePreuves preuves={preuves} onAjouter={() => setPreuveOuverte(true)} onSupprimer={supprimerPreuve} />
 
         <Card title="Source BlueKango">
           <BlocSourceBK action={action} />
@@ -183,6 +177,55 @@ export default function ActionDetail() {
         onEnregistre={charger}
       />
     </div>
+  );
+}
+
+function CartePreuves({ preuves, onAjouter, onSupprimer }: {
+  preuves: Preuve[];
+  onAjouter: () => void;
+  onSupprimer: (p: Preuve) => void;
+}) {
+  return (
+    <Card
+      title="Preuves et pièces jointes"
+      actions={<Button size="sm" onClick={onAjouter}>📎 Ajouter une preuve / PJ</Button>}
+    >
+      {preuves.length === 0 ? (
+        <p className="text-sm text-slate-400">Aucune preuve rattachée. Les fichiers ajoutés sont automatiquement intégrés à la GED (catégorie Preuves).</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-border text-left text-xs uppercase text-slate-500">
+              <th className="px-2 py-2">Preuve</th>
+              <th className="px-2 py-2">Fichier</th>
+              <th className="px-2 py-2">Obtenue le</th>
+              <th className="px-2 py-2"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {preuves.map((p) => (
+              <tr key={p.id} className="border-b border-slate-100">
+                <td className="px-2 py-2">
+                  {p.nom}
+                  {p.description && <div className="text-2xs text-slate-400">{p.description}</div>}
+                </td>
+                <td className="px-2 py-2 text-xs">
+                  {p.nom_fichier ? (
+                    <button className="text-primary hover:underline" onClick={() => downloadFile(`/preuves/${p.id}/telecharger`)}>
+                      {p.nom_fichier} ({octets(p.taille_octets ?? 0)})
+                    </button>
+                  ) : "—"}
+                </td>
+                <td className="px-2 py-2">{dateFr(p.date_obtention)}</td>
+                <td className="px-2 py-2 text-right">
+                  <Button size="sm" variant="ghost" onClick={() => onSupprimer(p)}>✕</Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </Card>
   );
 }
 

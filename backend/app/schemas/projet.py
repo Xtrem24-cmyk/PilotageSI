@@ -51,7 +51,31 @@ class ProjetRead(ORMModel):
     priorite: str
     statut: str
     avancement: int
+    origine: str = "manuel"
+    objet_origine_id: int | None = None
     si_ids: list[int] = []
+
+
+class SuiviProjetRead(BaseModel):
+    """Synthèse d'un projet (ou projet lié à une action BlueKango) pour le tableau de bord commun."""
+
+    id: int
+    code: str | None
+    nom: str
+    origine: str = "manuel"
+    statut: str
+    priorite: str
+    date_debut: str | None
+    date_fin: str | None
+    avancement: int
+    budget_prevu: float
+    budget_engage: float
+    charge_prevue: float = 0
+    charge_reelle: float = 0
+    nb_taches: int = 0
+    en_retard: bool = False
+    # Pour un projet d'origine bluekango : id de l'action liée (fiche BK)
+    action_id: int | None = None
 
 
 class TacheCreate(BaseModel):

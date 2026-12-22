@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 
 from app.core.deps import DbDep, UserDep, get_user_si_ids, require_roles
 from app.models.ged import CategorieGed, Document, DocumentVersion
+from app.models.action import Action
 from app.models.projet import (
     AffectationRessource, BudgetLigne, Projet, Ressource, Tache, TacheCommentaire, TacheDependance,
 )
@@ -12,8 +13,8 @@ from app.models.si import RattachementSI
 from app.schemas.ged import DocumentRead
 from app.schemas.projet import (
     BudgetLigneCreate, BudgetLigneRead, DependanceCreate, ProjetCreate, ProjetRead,
-    ProjetUpdate, RessourceCreate, RessourceRead, TacheCommentaireCreate, TacheCommentaireRead,
-    TacheCreate, TacheRead, TacheUpdate,
+    ProjetUpdate, RessourceCreate, RessourceRead, SuiviProjetRead, TacheCommentaireCreate,
+    TacheCommentaireRead, TacheCreate, TacheRead, TacheUpdate,
 )
 from app.services.import_service import executer_import
 from app.services.si_service import get_si_ids, log_audit, set_si_ids, filtre_si
@@ -56,12 +57,21 @@ async def _recalcul_avancement(db, projet_id: int) -> None:
 
 
 @router.get("", response_model=list[ProjetRead])
-async def liste_projets(db: DbDep, user: UserDep, si_id: int | None = None, statut: str | None = None):
+async def liste_projets(
+    db: DbDep, user: UserDep, si_id: int | None = None, statut: str | None = None,
+    origine: str | None = None,
+):
+    """Liste des projets. Par défaut, les projets synchronisés depuis BlueKango sont exclus
+    (ils sont gérés dans la rubrique BlueKango) ; passer origine="bluekango" pour les inclure."""
     query = select(Projet).order_by(Projet.nom)
     perimetre = await get_user_si_ids(db, user)
     query = filtre_si(query, "projet", perimetre, Projet.id)
     if statut:
         query = query.where(Projet.statut == statut)
+    if origine:
+        query = query.where(Projet.origine == origine)
+    else:
+        query = query.where(Projet.origine != "bluekango")
     projets = (await db.scalars(query)).all()
     if si_id:
         ids = set((await db.scalars(select(RattachementSI.objet_id).where(RattachementSI.objet_type == "projet", RattachementSI.si_id == si_id))).all())
@@ -94,6 +104,65 @@ async def utilisateurs_affectables(db: DbDep):
         {"id": u.id, "nom_complet": f"{u.prenom or ''} {u.nom}".strip(), "email": u.email}
         for u in result.scalars()
     ]
+
+
+@router.get("/synthese", response_model=list[SuiviProjetRead])
+async def synthese_projets(db: DbDep, user: UserDep, si_id: int | None = None):
+    """Tableau de bord commun Projets + BlueKango : une ligne par projet (y compris les
+    projets synchronisés depuis BlueKango), avec avancement, budgets et charges."""
+    from datetime import date as _date
+
+    query = select(Projet).order_by(Projet.nom)
+    perimetre = await get_user_si_ids(db, user)
+    query = filtre_si(query, "projet", perimetre, Projet.id)
+    projets = (await db.scalars(query)).all()
+    if si_id:
+        ids = set((await db.scalars(select(RattachementSI.objet_id).where(RattachementSI.objet_type == "projet", RattachementSI.si_id == si_id))).all())
+        projets = [p for p in projets if p.id in ids]
+
+    projets_ids = [p.id for p in projets]
+
+    # Actions BlueKango liées (pour pointer vers la fiche BK depuis le tableau de bord)
+    actions_par_projet: dict[int, int] = {}
+    if projets_ids:
+        for aid, pid in (await db.execute(
+            select(Action.projet_id, Action.id).where(Action.projet_id.in_(projets_ids))
+        )).all():
+            actions_par_projet[pid] = aid
+
+    charges: dict[int, tuple[float, float, int]] = {}
+    if projets_ids:
+        lignes = await db.execute(
+            select(
+                Tache.projet_id,
+                func.coalesce(func.sum(Tache.charge_prevue), 0.0),
+                func.coalesce(func.sum(Tache.charge_reelle), 0.0),
+                func.count(Tache.id),
+            )
+            .where(Tache.projet_id.in_(projets_ids))
+            .group_by(Tache.projet_id)
+        )
+        for pid, cp, cr, nb in lignes:
+            charges[pid] = (float(cp), float(cr), int(nb))
+
+    aujourd_hui = _date.today()
+    resultat: list[SuiviProjetRead] = []
+    for p in projets:
+        cp, cr, nb = charges.get(p.id, (0.0, 0.0, 0))
+        en_retard = False
+        if p.statut not in ("termine", "annule") and p.date_fin:
+            try:
+                en_retard = _date.fromisoformat(p.date_fin) < aujourd_hui and p.avancement < 100
+            except ValueError:
+                pass
+        resultat.append(SuiviProjetRead(
+            id=p.id, code=p.code, nom=p.nom, origine=p.origine or "manuel", statut=p.statut,
+            priorite=p.priorite, date_debut=p.date_debut, date_fin=p.date_fin,
+            avancement=p.avancement, budget_prevu=p.budget_prevu or 0, budget_engage=p.budget_engage or 0,
+            charge_prevue=cp, charge_reelle=cr, nb_taches=nb, en_retard=en_retard,
+            action_id=actions_par_projet.get(p.id),
+        ))
+    return resultat
 
 
 @router.get("/{projet_id}", response_model=ProjetRead)

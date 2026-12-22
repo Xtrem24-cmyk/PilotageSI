@@ -22,10 +22,11 @@ import unicodedata
 import urllib.request
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.action import Action
+from app.models.projet import Projet
 from app.models.si import SI, Utilisateur
 from app.models.ops import Parametre
 from app.services.chiffrement import chiffrer, dechiffrer
@@ -312,8 +313,78 @@ def extraire_noms(valeur) -> list[str]:
 # ------------------------------------------------------------------ synchronisation
 
 
+# état action PilotageSI → statut projet (fiche projet synchronisée)
+STATUT_PROJET_PAR_ETAT = {
+    "a_faire": "ideation",
+    "en_cours": "en_cours",
+    "bloquee": "en_pause",
+    "terminee": "termine",
+    "abandonnee": "annule",
+}
+
+
 def _champs_source(entree: dict) -> str:
     return json.dumps(entree, ensure_ascii=False)
+
+
+async def _code_projet_unique(db: AsyncSession, projet: Projet) -> str:
+    """Génère un code PRJ-AAAA-NNNN libre (même convention que la création manuelle)."""
+    if projet.code:
+        return projet.code
+    n = await db.scalar(select(func.count(Projet.id))) or 0
+    annee = (projet.date_debut or str(datetime.now(UTC).year))[:4]
+    code = f"PRJ-{annee}-{n + 1:04d}"
+    while (await db.scalars(select(Projet.id).where(Projet.code == code))).first() is not None:
+        n += 1
+        code = f"PRJ-{annee}-{n + 1:04d}"
+    return code
+
+
+async def _synchroniser_projet(db: AsyncSession, utilisateur_id: int | None, entree: dict,
+                               n_saisie: int, champs: dict) -> Projet:
+    """Crée ou met à jour le projet lié à une saisie BlueKango (même fonctionnement
+    que Projets : tâches, budget, Gantt, documents GED, commentaires)."""
+    projet = (await db.scalars(
+        select(Projet).where(Projet.origine == "bluekango", Projet.objet_origine_id == n_saisie)
+    )).first()
+    statut = STATUT_PROJET_PAR_ETAT.get(champs["etat"], "en_cours")
+    if projet is None:
+        projet = Projet(
+            nom=str(champs["libelle"])[:200],
+            description=champs["description"],
+            origine="bluekango",
+            objet_origine_id=n_saisie,
+            statut=statut,
+            priorite=champs["priorite"],
+            date_debut=champs["date_debut"],
+            date_fin=champs["date_cible"],
+            avancement=100 if champs["etat"] == "terminee" else 0,
+        )
+        projet.code = await _code_projet_unique(db, projet)
+        db.add(projet)
+        await db.flush()
+        # mêmes rattachements SI que l'action (sites concernés ↔ noms des SI)
+        sis = (await db.scalars(select(SI))).all()
+        si_par_nom = {sans_accents(s.nom): s.id for s in sis}
+        si_ids = [si_par_nom[sans_accents(site)] for site in extraire_noms(
+            entree.get("sites_concernes_choix_multiple_possible")
+        ) if sans_accents(site) in si_par_nom]
+        if si_ids:
+            await set_si_ids(db, "projet", projet.id, si_ids)
+        await log_audit(db, utilisateur_id, "CREATE", "projet_bluekango", projet.id,
+                        {"code": projet.code, "n_saisie": n_saisie}, None)
+    else:
+        projet.nom = str(champs["libelle"])[:200]
+        projet.description = champs["description"]
+        projet.statut = statut
+        projet.priorite = champs["priorite"]
+        projet.date_debut = champs["date_debut"]
+        projet.date_fin = champs["date_cible"]
+        if champs["etat"] == "terminee":
+            projet.avancement = 100
+        await log_audit(db, utilisateur_id, "UPDATE", "projet_bluekango", projet.id,
+                        {"code": projet.code, "n_saisie": n_saisie, "statut": statut}, None)
+    return projet
 
 
 async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: list[dict]) -> dict:
@@ -376,6 +447,17 @@ async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: li
             responsable_id = par_nom.get(sans_accents(pilote))
             if responsable_id:
                 break
+        date_debut = normalise_date(entree.get("date_de_debut"))
+        champs = {
+            "libelle": libelle,
+            "description": description,
+            "etat": etat,
+            "priorite": priorite,
+            "date_debut": date_debut,
+            "date_cible": date_cible,
+        }
+        # Projet lié (tâches / budget / Gantt / documents) — créé si absent, sinon écrasé
+        projet = await _synchroniser_projet(db, utilisateur_id, entree, n_saisie, champs)
 
         action = (await db.scalars(
             select(Action).where(Action.origine == "bluekango", Action.objet_origine_id == n_saisie)
@@ -395,6 +477,7 @@ async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: li
                 responsable_id=responsable_id,
                 avancement=100 if etat == "terminee" else 0,
                 source_data=_champs_source(entree),
+                projet_id=projet.id,
             )
             db.add(action)
             await db.flush()
@@ -418,6 +501,8 @@ async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: li
             if etat == "terminee":
                 action.avancement = 100
             action.source_data = _champs_source(entree)
+            # les anciens imports (sans projet) sont rattachés au prochain import
+            action.projet_id = projet.id
             mises_a_jour += 1
             await log_audit(db, utilisateur_id, "UPDATE", "action_bluekango", action.id,
                             {"reference": action.reference, "n_saisie": n_saisie, "etat": etat}, None)

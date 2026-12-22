@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   AlertTriangle, Award, Bug, Building2, ClipboardCheck, ClipboardList, FileSearch, FolderKanban,
-  FolderOpen, LayoutDashboard, ListChecks, Network, Scale, Settings, ShieldCheck,
+  FolderOpen, LayoutDashboard, ListChecks, Milestone, Network, Scale, Settings, ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
 import { Button, Field, Input, Modal } from "@/components/ui";
@@ -17,6 +17,7 @@ const LIENS = [
   { to: "/actions", label: "Plan d'actions", Icone: ListChecks },
   { to: "/projets", label: "Projets", Icone: FolderKanban },
   { to: "/bluekango", label: "BlueKango", Icone: ClipboardList },
+  { to: "/suivi-projets", label: "Suivi des projets", Icone: Milestone },
   { to: "/conformite", label: "Conformité NIS2", Icone: ShieldCheck },
   { to: "/has", label: "Certification HAS", Icone: Award },
   { to: "/risques", label: "Risques", Icone: AlertTriangle },
@@ -87,15 +88,15 @@ export default function Layout() {
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3">
           <div className="mb-1 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Pilotage</div>
-          {LIENS.slice(0, 5).map((l) => (
+          {LIENS.slice(0, 6).map((l) => (
             <LienNav key={l.to} lien={l} />
           ))}
           <div className="mb-1 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Sécurité &amp; conformité</div>
-          {LIENS.slice(5, 13).map((l) => (
+          {LIENS.slice(6, 14).map((l) => (
             <LienNav key={l.to} lien={l} />
           ))}
           <div className="mb-1 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Système</div>
-          {LIENS.slice(13).map((l) => (
+          {LIENS.slice(14).map((l) => (
             <LienNav key={l.to} lien={l} />
           ))}
         </nav>

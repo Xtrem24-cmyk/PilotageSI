@@ -83,6 +83,9 @@ MIGRATIONS_COLONNES = (
     ("utilisateur", "otp_secret", "TEXT"),
     ("utilisateur", "otp_actif", "INTEGER DEFAULT 0"),
     ("action", "source_data", "TEXT"),
+    ("action", "projet_id", "INTEGER REFERENCES projet(id)"),
+    ("projet", "origine", "VARCHAR(20) DEFAULT 'manuel'"),
+    ("projet", "objet_origine_id", "INTEGER"),
 )
 
 

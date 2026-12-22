@@ -29,6 +29,10 @@ class Projet(Base, TimestampMixin):
     priorite: Mapped[str] = mapped_column(String(12), default="moyenne", server_default="moyenne")
     statut: Mapped[str] = mapped_column(String(12), default="en_cours", server_default="en_cours")
     avancement: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Origine du projet : "manuel" (créé dans l'outil) ou "bluekango" (synchronisé depuis une saisie BK)
+    origine: Mapped[str] = mapped_column(String(20), default="manuel", server_default="manuel", index=True)
+    # N° de saisie BlueKango d'origine (n_de_saisie) quand origine = "bluekango"
+    objet_origine_id: Mapped[int | None] = mapped_column(Integer, index=True)
 
     responsable: Mapped["Utilisateur | None"] = relationship(lazy="selectin")
     taches: Mapped[list["Tache"]] = relationship(
