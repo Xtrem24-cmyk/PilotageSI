@@ -5,7 +5,7 @@ portefeuille projets (Gantt, charges, budgets), plan d'actions central, certific
 conformité NIS2 / ISO 27001 / HDS / ANSSI / CIS, registre des risques, GED avec versionning,
 preuves d'audit, cartographie applicative / technique / des flux et fournisseurs (contrats, PAS),
 brique RGPD (AIPD, autorisations spécifiques, chartes), veille CVE CERT-FR avec traitement des vulnérabilités et scores CVSS automatiques,
-intégration BlueKango (import du plan d'action via l'API BlueKango), vues Kanban, MFA TOTP,
+intégration BlueKango (import du plan d'action via l'API BlueKango, projets liés avec tâches/budget/Gantt, tableau de bord commun de suivi), vues Kanban, MFA TOTP,
 tableaux de bord DSI / RSSI / Direction, exports Excel-PDF-Word et sauvegardes `backup.zip`.
 
 Conçu pour fonctionner **100 % hors ligne** sur un poste Windows 11 (ou sous Docker), avec une base SQLite,
@@ -88,7 +88,7 @@ PilotageSI/
 ## Tests et CI
 
 ```bash
-cd backend && python -m pytest tests/ -v      # 65 tests unitaires
+cd backend && python -m pytest tests/ -v      # 68 tests unitaires
 cd frontend && npm run test                   # 27 tests unitaires (vitest)
 ```
 

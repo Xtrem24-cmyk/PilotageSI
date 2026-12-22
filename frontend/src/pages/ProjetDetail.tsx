@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
 import type { BudgetLigne, DocumentProjet, Projet, Tache, TacheCommentaire, UtilisateurAffectable } from "@/lib/types";
@@ -8,9 +8,20 @@ import { PRIORITES, STATUTS_PROJET, dateFr, euros, libelle } from "@/lib/format"
 import { useSis } from "@/hooks/useSis";
 import Gantt from "@/components/Gantt";
 
-export default function ProjetDetail() {
+export default function ProjetDetail({
+  projetId: projetIdProp,
+  retour,
+  children,
+}: {
+  /** Identifiant du projet — sinon lu depuis l'URL (/projets/:id) */
+  projetId?: number;
+  /** Lien de retour personnalisé (défaut : ← Retour au portefeuille) */
+  retour?: { to: string; label: string };
+  /** Sections additionnelles affichées après les cartes (ex. source BlueKango) */
+  children?: ReactNode;
+} = {}) {
   const { id } = useParams();
-  const projetId = Number(id);
+  const projetId = projetIdProp ?? Number(id);
   const { siActif } = useSis();
   const [projet, setProjet] = useState<Projet | null>(null);
   const [taches, setTaches] = useState<Tache[] | null>(null);
@@ -132,7 +143,9 @@ export default function ProjetDetail() {
         actions={
           <div className="flex items-center gap-3">
             <Button size="sm" variant="secondary" onClick={() => setEditionProjet(true)}>✎ Modifier</Button>
-            <Link to="/projets" className="text-sm text-primary hover:underline">← Retour au portefeuille</Link>
+            <Link to={retour?.to ?? "/projets"} className="text-sm text-primary hover:underline">
+              ← {retour?.label ?? "Retour au portefeuille"}
+            </Link>
           </div>
         }
       />
@@ -285,6 +298,8 @@ export default function ProjetDetail() {
           )}
         </Card>
       </div>
+
+      {children}
 
       <FormulaireTache
         open={parentSousEtape != null || editionTache != null || nouvelleTache}
