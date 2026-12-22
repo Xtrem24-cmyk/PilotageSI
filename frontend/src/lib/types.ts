@@ -106,6 +106,7 @@ export interface Action {
   objet_type: string | null;
   objet_id: number | null;
   si_ids: number[];
+  responsable_nom?: string | null;
   /** Données brutes de la saisie BlueKango d'origine (JSON), actions importées uniquement */
   source_data?: string | null;
 }
@@ -205,6 +206,7 @@ export interface Preuve {
   id: number;
   nom: string;
   description: string | null;
+  date_obtention?: string | null;
   nom_fichier: string | null;
   taille_octets: number | null;
   document_id: number | null;

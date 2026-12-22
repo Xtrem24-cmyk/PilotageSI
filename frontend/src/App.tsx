@@ -20,6 +20,7 @@ import Admin from "@/pages/Admin";
 import Rgpd from "@/pages/Rgpd";
 import Veille from "@/pages/Veille";
 import BlueKango from "@/pages/BlueKango";
+import ActionDetail from "@/pages/ActionDetail";
 
 function Protege() {
   const { me, charge } = useAuth();
@@ -55,6 +56,7 @@ export default function App() {
           <Route path="/rgpd" element={<Rgpd />} />
           <Route path="/veille" element={<Veille />} />
           <Route path="/bluekango" element={<BlueKango />} />
+          <Route path="/bluekango/:id" element={<ActionDetail />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

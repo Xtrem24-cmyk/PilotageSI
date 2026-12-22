@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { api } from "@/lib/api";
 import type { Action, ConfigBKRead, ResultatImportBK } from "@/lib/types";
-import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
+import { Badge, Button, Card, DataTable, ErrorBanner, Field, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 import Kanban from "@/components/Kanban";
 import type { ColonneKanban } from "@/components/Kanban";
 import { ETATS_ACTION, PRIORITES, dateFr, libelle } from "@/lib/format";
@@ -34,10 +34,10 @@ function colonnesKanban(groupe: Groupe): ColonneKanban[] {
  * traitement local : état, avancement, preuves… — même fonctionnement que Projets). */
 export default function BlueKango() {
   const { siActif } = useSis();
+  const navigate = useNavigate();
   const [actions, setActions] = useState<Action[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [filtres, setFiltres] = useState({ etat: "", priorite: "" });
-  const [fiche, setFiche] = useState<Action | null>(null);
   const [vue, setVue] = useState<"tableau" | "kanban">("tableau");
   const [groupe, setGroupe] = useState<Groupe>("etat");
   const [configBK, setConfigBK] = useState<ConfigBKRead | null>(null);
@@ -82,7 +82,7 @@ export default function BlueKango() {
 
   const colonnes = [
     { key: "ref", header: "Réf.", render: (a: Action) => <span className="font-mono text-2xs">{a.reference ?? a.id}</span> },
-    { key: "libelle", header: "Action", render: (a: Action) => <button className="font-medium text-primary hover:underline" onClick={() => setFiche(a)}>{a.libelle}</button> },
+    { key: "libelle", header: "Action", render: (a: Action) => <Link className="font-medium text-primary hover:underline" to={`/bluekango/${a.id}`}>{a.libelle}</Link> },
     { key: "pilote", header: "Responsable", render: (a: Action) => (a as Action & { responsable_nom?: string | null }).responsable_nom ?? "—" },
     { key: "priorite", header: "Priorité", render: (a: Action) => <Badge className={COULEUR_PRIORITE[a.priorite] ?? ""}>{libelle(a.priorite)}</Badge> },
     { key: "cible", header: "Échéance", render: (a: Action) => dateFr(a.date_cible) },
@@ -100,7 +100,7 @@ export default function BlueKango() {
       </div>
     ) },
     { key: "ops", header: "", render: (a: Action) => (
-      <Button size="sm" variant="secondary" onClick={(e) => { e.stopPropagation(); setFiche(a); }}>Traiter</Button>
+      <Link to={`/bluekango/${a.id}`} className="text-sm text-primary hover:underline">Ouvrir</Link>
     ) },
   ];
 
@@ -198,7 +198,7 @@ export default function BlueKango() {
                 </div>
               )}
               onDepot={deplacer}
-              onClicCarte={(a) => setFiche(a)}
+              onClicCarte={(a) => navigate(`/bluekango/${a.id}`)}
             />
           </Card>
         )
@@ -207,12 +207,6 @@ export default function BlueKango() {
           {actions == null ? <Spinner /> : <DataTable columns={colonnes} rows={actions} keyOf={(a) => a.id} />}
         </Card>
       )}
-      <FicheActionBK
-        open={fiche != null}
-        action={fiche}
-        onClose={() => setFiche(null)}
-        onEnregistre={charger}
-      />
       <ModalImportBK
         open={importBK}
         onClose={() => setImportBK(false)}
@@ -228,107 +222,6 @@ function downloadExport() {
 }
 
 /** Fiche de traitement d'une action BlueKango (édition locale + métadonnées BK). */
-function FicheActionBK({ open, action, onClose, onEnregistre }: {
-  open: boolean;
-  action: Action | null;
-  onClose: () => void;
-  onEnregistre: () => void;
-}) {
-  const { sis } = useSis();
-  const [erreur, setErreur] = useState<string | null>(null);
-  const [form, setForm] = useState({ libelle: "", description: "", priorite: "moyenne", date_cible: "", etat: "a_faire", avancement: 0, si_ids: [] as number[] });
-
-  useEffect(() => {
-    if (action) {
-      setForm({
-        libelle: action.libelle,
-        description: action.description ?? "",
-        priorite: action.priorite,
-        date_cible: action.date_cible ?? "",
-        etat: action.etat,
-        avancement: action.avancement,
-        si_ids: action.si_ids,
-      });
-    }
-    setErreur(null);
-  }, [action, open]);
-
-  if (!action) return null;
-
-  async function soumettre(e: FormEvent) {
-    e.preventDefault();
-    if (!action) return;
-    setErreur(null);
-    try {
-      await api.patch(`/actions/${action.id}`, {
-        ...form,
-        date_cible: form.date_cible || null,
-        description: form.description || null,
-      });
-      onEnregistre();
-      onClose();
-    } catch (err) {
-      setErreur(err instanceof Error ? err.message : "Erreur");
-    }
-  }
-
-  return (
-    <Modal open={open} title={`Traiter l'action ${action.reference ?? ""}`} onClose={onClose}>
-      <ErrorBanner message={erreur} />
-      <form onSubmit={soumettre} className="space-y-3">
-        <Field label="Intitulé de l'action">
-          <Input value={form.libelle} onChange={(e) => setForm({ ...form, libelle: e.target.value })} required maxLength={300} />
-        </Field>
-        <Field label="Description">
-          <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Priorité">
-            <Select value={form.priorite} onChange={(e) => setForm({ ...form, priorite: e.target.value })}>
-              {PRIORITES.map((p) => <option key={p} value={p}>{libelle(p)}</option>)}
-            </Select>
-          </Field>
-          <Field label="État">
-            <Select value={form.etat} onChange={(e) => setForm({ ...form, etat: e.target.value })}>
-              {ETATS_ACTION.map((et) => <option key={et} value={et}>{libelle(et)}</option>)}
-            </Select>
-          </Field>
-          <Field label="Date cible">
-            <Input type="date" value={form.date_cible} onChange={(e) => setForm({ ...form, date_cible: e.target.value })} />
-          </Field>
-          <Field label="Avancement (%)">
-            <Input type="number" min={0} max={100} value={form.avancement} onChange={(e) => setForm({ ...form, avancement: Number(e.target.value) })} />
-          </Field>
-        </div>
-        <Field label="SI concernés (mutualisation possible)">
-          <div className="flex flex-wrap gap-3 rounded-md border border-border p-2">
-            {sis.map((s) => (
-              <label key={s.id} className="flex items-center gap-1.5 text-sm">
-                <input
-                  type="checkbox"
-                  checked={form.si_ids.includes(s.id)}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      si_ids: e.target.checked ? [...form.si_ids, s.id] : form.si_ids.filter((i) => i !== s.id),
-                    })
-                  }
-                />
-                {s.nom}
-              </label>
-            ))}
-          </div>
-        </Field>
-        <BlocSourceBK action={action} />
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Annuler</Button>
-          <Button type="submit">Enregistrer</Button>
-        </div>
-      </form>
-    </Modal>
-  );
-}
-
 function ModalImportBK({ open, onClose, config, onImporte }: {
   open: boolean;
   onClose: () => void;
@@ -403,60 +296,5 @@ function ModalImportBK({ open, onClose, config, onImporte }: {
         </div>
       )}
     </Modal>
-  );
-}
-
-/** Métadonnées brutes de la saisie BlueKango d'origine (lecture seule). */
-function BlocSourceBK({ action }: { action: Action }) {
-  if (action.origine !== "bluekango" || !action.source_data) return null;
-  let source: Record<string, unknown>;
-  try {
-    source = JSON.parse(action.source_data);
-  } catch {
-    return null;
-  }
-  const texte = (cle: string): string => {
-    const v = source[cle];
-    if (v == null || v === "") return "";
-    return Array.isArray(v) ? v.map(String).join(", ") : String(v);
-  };
-  const journal = Array.isArray(source["tdc_3043"]) ? (source["tdc_3043"] as Record<string, unknown>[]) : [];
-  const lignes: [string, string][] = [
-    ["N° de saisie BK", texte("n_de_saisie")],
-    ["Statut BlueKango", texte("statut_2") || texte("statut")],
-    ["Pilote(s) BK", texte("pilotes_choix_multiple_possible")],
-    ["Priorité BK", texte("priorite")],
-    ["Sites concernés", texte("sites_concernes_choix_multiple_possible")],
-    ["Services concernés", texte("services_concernes_choix_multiple_possible")],
-    ["Instances", texte("instances")],
-    ["Processus", texte("processus")],
-    ["Éléments de preuve", texte("elements_de_preuve")],
-    ["Déclarant", texte("utilisateur_declarant")],
-  ].filter(([, v]) => v !== "") as [string, string][];
-
-  return (
-    <div className="rounded-md border border-border bg-slate-50 p-3">
-      <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-        Source BlueKango (écrasée à chaque import)
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        {lignes.map(([k, v]) => (
-          <div key={k} className="contents">
-            <dt className="text-slate-500">{k}</dt>
-            <dd className="text-slate-700">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {journal.length > 0 && (
-        <div className="mt-2">
-          <div className="text-xs font-semibold text-slate-500">Journal de suivi BK ({journal.length})</div>
-          <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-2xs text-slate-600">
-            {journal.map((e, i) => (
-              <li key={i}>{String(e["date"] ?? "")} — {String(e["nomprenom"] ?? "")} : {String(e["nouveau_commentaire"] ?? "")}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </div>
   );
 }
