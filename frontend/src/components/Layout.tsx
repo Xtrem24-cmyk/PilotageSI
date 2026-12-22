@@ -16,6 +16,7 @@ const LIENS = [
   { to: "/direction", label: "Direction", Icone: Building2 },
   { to: "/actions", label: "Plan d'actions", Icone: ListChecks },
   { to: "/projets", label: "Projets", Icone: FolderKanban },
+  { to: "/bluekango", label: "BlueKango", Icone: ClipboardList },
   { to: "/conformite", label: "Conformité NIS2", Icone: ShieldCheck },
   { to: "/has", label: "Certification HAS", Icone: Award },
   { to: "/risques", label: "Risques", Icone: AlertTriangle },
@@ -25,7 +26,6 @@ const LIENS = [
   { to: "/cartographie", label: "Cartographie", Icone: Network },
   { to: "/rgpd", label: "RGPD", Icone: Scale },
   { to: "/veille", label: "Veille CVE", Icone: Bug },
-  { to: "/bluekango", label: "BlueKango", Icone: ClipboardList },
   { to: "/admin", label: "Administration", Icone: Settings },
 ];
 
@@ -87,15 +87,15 @@ export default function Layout() {
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3">
           <div className="mb-1 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Pilotage</div>
-          {LIENS.slice(0, 4).map((l) => (
+          {LIENS.slice(0, 5).map((l) => (
             <LienNav key={l.to} lien={l} />
           ))}
           <div className="mb-1 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Sécurité &amp; conformité</div>
-          {LIENS.slice(4, 12).map((l) => (
+          {LIENS.slice(5, 13).map((l) => (
             <LienNav key={l.to} lien={l} />
           ))}
           <div className="mb-1 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Système</div>
-          {LIENS.slice(12).map((l) => (
+          {LIENS.slice(13).map((l) => (
             <LienNav key={l.to} lien={l} />
           ))}
         </nav>
