@@ -5,14 +5,17 @@ import { Input, Select, Button } from "@/components/ui";
 
 const LARG_ETIQUETTE = 220;
 const NB_MOIS_DEFAUT = 15; // fenêtre par défaut : 15 mois glissants
+const PX_JOUR_MIN = 0.6; // en dessous : léger défilement horizontal plutôt que barres illisibles
+const PX_JOUR_MAX = 24;
+const PX_JOUR_DEFAUT = 6; // avant la première mesure du conteneur
 
 export type VueGantt = "mensuelle" | "trimestrielle" | "semestrielle" | "annuelle";
 
-const VUES: { valeur: VueGantt; libelle: string; pxJour: number }[] = [
-  { valeur: "mensuelle", libelle: "Mensuelle", pxJour: 10 },
-  { valeur: "trimestrielle", libelle: "Trimestrielle", pxJour: 4 },
-  { valeur: "semestrielle", libelle: "Semestrielle", pxJour: 2 },
-  { valeur: "annuelle", libelle: "Annuelle", pxJour: 1 },
+const VUES: { valeur: VueGantt; libelle: string }[] = [
+  { valeur: "mensuelle", libelle: "Mensuelle" },
+  { valeur: "trimestrielle", libelle: "Trimestrielle" },
+  { valeur: "semestrielle", libelle: "Semestrielle" },
+  { valeur: "annuelle", libelle: "Annuelle" },
 ];
 
 function parseDate(s: string): Date {
@@ -75,13 +78,28 @@ function periodes(debut: Date, fin: Date, vue: VueGantt, pxJour: number): { labe
 }
 
 /** Gantt réutilisable : fenêtre par défaut de 15 mois glissants, vues mensuelle /
- * trimestrielle / semestrielle / annuelle, filtre entre deux dates. */
+ * trimestrielle / semestrielle / annuelle (granularité de l'en-tête), filtre
+ * entre deux dates. L'échelle s'ajuste automatiquement à la largeur disponible
+ * (tout tient dans la page, sans défilement horizontal) et chaque ligne affiche
+ * la charge prévue / réalisée. */
 export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSelection?: (t: Tache) => void }) {
   const [vue, setVue] = useState<VueGantt>("mensuelle");
   const [duFiltre, setDuFiltre] = useState("");
   const [auFiltre, setAuFiltre] = useState("");
   const [info, setInfo] = useState<Tache | null>(null);
   const conteneur = useRef<HTMLDivElement>(null);
+  const [largeurUtile, setLargeurUtile] = useState(0);
+
+  // Mesure du conteneur : l'échelle (px/jour) s'adapte pour tenir dans la page
+  useEffect(() => {
+    const el = conteneur.current;
+    if (!el) return;
+    const maj = () => setLargeurUtile(Math.max(el.clientWidth - LARG_ETIQUETTE, 100));
+    maj();
+    const observateur = new ResizeObserver(maj);
+    observateur.observe(el);
+    return () => observateur.disconnect();
+  }, []);
 
   const fenetre = useMemo(() => {
     let debut = fenetreParDefaut().debut;
@@ -93,8 +111,10 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
     return { debut, fin };
   }, [duFiltre, auFiltre]);
 
-  const pxJour = VUES.find((v) => v.valeur === vue)?.pxJour ?? 10;
   const jours = Math.max(joursEntre(fenetre.debut, fenetre.fin), 1);
+  const pxJour = largeurUtile > 0
+    ? Math.min(Math.max(largeurUtile / jours, PX_JOUR_MIN), PX_JOUR_MAX)
+    : PX_JOUR_DEFAUT;
   const largeur = jours * pxJour;
   const periods = useMemo(
     () => periodes(fenetre.debut, fenetre.fin, vue, pxJour),
@@ -117,7 +137,7 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
     return (d.getTime() - fenetre.debut.getTime()) / 86400000;
   };
 
-  const aujourdhuiX = (Date.now() - fenetre.debut.getTime()) / 86400000 * pxJour;
+  const aujourdhuiX = ((Date.now() - fenetre.debut.getTime()) / 86400000) * pxJour;
   const aujourdhuiVisible = aujourdhuiX >= 0 && aujourdhuiX <= largeur;
 
   const reinitialiser = () => {
@@ -126,10 +146,10 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
   };
 
   return (
-    <div>
-      {/* Barre de contrôle : vue + filtre entre deux dates */}
+    <div ref={conteneur}>
+      {/* Barre de contrôle : vue (granularité) + filtre entre deux dates */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Select className="w-40 text-xs" value={vue} onChange={(e) => setVue(e.target.value as VueGantt)} title="Niveau de détail">
+        <Select className="w-40 text-xs" value={vue} onChange={(e) => setVue(e.target.value as VueGantt)} title="Granularité de l'en-tête">
           {VUES.map((v) => (
             <option key={v.valeur} value={v.valeur}>Vue {v.libelle}</option>
           ))}
@@ -162,7 +182,7 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
       {tachesAffichees.length === 0 ? (
         <div className="py-8 text-center text-sm text-slate-400">Renseignez au moins une tâche avec des dates pour afficher le Gantt.</div>
       ) : (
-        <div ref={conteneur} className="overflow-x-auto rounded-md border border-border">
+        <div className="overflow-x-auto rounded-md border border-border">
           <div className="min-w-max">
             <div className="flex border-b border-border bg-slate-50 text-2xs">
               <div className="flex w-[220px] shrink-0 items-center border-r border-border px-2 py-1 font-semibold">
@@ -172,10 +192,10 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
                 {periods.map((p) => (
                   <div
                     key={p.label + p.x}
-                    className="absolute top-0 h-6 border-r border-border px-1 pt-1 font-medium"
+                    className="absolute top-0 h-6 overflow-hidden border-r border-border px-1 pt-1 font-medium"
                     style={{ left: p.x, width: p.largeur }}
                   >
-                    {p.largeur > 24 ? p.label : ""}
+                    {p.largeur > 30 ? p.label : ""}
                   </div>
                 ))}
               </div>
@@ -189,23 +209,32 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
                 const horsPeriode = dClamp <= 0 || gClamp >= jours;
                 const gauche = Math.max(0, Math.min(gClamp, jours)) * pxJour;
                 const droite = Math.max(0, Math.min(dClamp, jours)) * pxJour;
-                const largeurBarre = Math.max(droite - gauche, pxJour / 2);
+                const largeurBarre = Math.max(droite - gauche, Math.min(2, pxJour));
+                const charge = `${t.charge_reelle || 0}/${t.charge_prevue || 0} j`;
                 return (
                   <div key={t.id} className="flex border-b border-slate-100 hover:bg-slate-50" style={{ height: 28 }}>
                     <div
                       className="flex w-[220px] shrink-0 cursor-pointer items-center gap-1 border-r border-border px-2 text-xs"
                       onClick={() => { setInfo(t); onSelection?.(t); }}
-                      title={t.libelle}
+                      title={`${t.libelle} — charge prévue ${t.charge_prevue || 0} j, réalisée ${t.charge_reelle || 0} j`}
                     >
-                      {t.est_jalon && <span className="text-amber-500">◆</span>}
+                      {t.est_jalon && <span className="shrink-0 text-amber-500">◆</span>}
                       <span className="truncate">{t.libelle}</span>
+                      {(t.charge_prevue || t.charge_reelle) && (
+                        <span
+                          className={`ml-auto shrink-0 text-2xs ${t.charge_reelle > t.charge_prevue ? "font-semibold text-red-600" : "text-slate-400"}`}
+                          title="Charge réalisée / prévue (jours)"
+                        >
+                          {charge}
+                        </span>
+                      )}
                     </div>
                     <div className="relative" style={{ width: largeur }}>
                       {horsPeriode ? (
                         <span
                           className="absolute top-1/2 -mt-[7px] text-2xs text-slate-300"
-                          style={{ left: gClamp >= jours ? largeur - 14 : 4 }}
-                          title={`${t.libelle} : ${dateFr(t.date_debut)} → ${dateFr(t.date_fin)} (hors période affichée)`}
+                          style={{ left: gClamp >= jours ? Math.max(largeur - 14, 0) : 4 }}
+                          title={`${t.libelle} : ${dateFr(t.date_debut)} → ${dateFr(t.date_fin)} (hors période affichée) · charge ${charge}`}
                         >
                           {gClamp >= jours ? "▸" : "◂"}
                         </span>
@@ -213,7 +242,7 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
                         <span
                           className="absolute top-1/2 -ml-[7px] -mt-[7px] text-amber-500"
                           style={{ left: gauche }}
-                          title={`${t.libelle} — ${dateFr(t.date_fin)}`}
+                          title={`${t.libelle} — ${dateFr(t.date_fin)} · charge ${charge}`}
                         >
                           ◆
                         </span>
@@ -221,7 +250,7 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
                         <div
                           className="absolute top-1/2 -mt-[9px] flex h-[18px] items-center overflow-hidden rounded bg-cyan-700"
                           style={{ left: gauche, width: largeurBarre }}
-                          title={`${t.libelle} : ${dateFr(t.date_debut)} → ${dateFr(t.date_fin)} (${t.avancement} %)`}
+                          title={`${t.libelle} : ${dateFr(t.date_debut)} → ${dateFr(t.date_fin)} (${t.avancement} %) · charge prévue ${t.charge_prevue || 0} j, réalisée ${t.charge_reelle || 0} j`}
                         >
                           <div className="h-full bg-cyan-400" style={{ width: `${t.avancement}%` }} />
                         </div>
@@ -244,7 +273,7 @@ export default function Gantt({ taches, onSelection }: { taches: Tache[]; onSele
 
       {info && (
         <div className="border-t border-border bg-slate-50 px-3 py-2 text-xs text-slate-600">
-          <strong>{info.libelle}</strong> — {dateFr(info.date_debut)} → {dateFr(info.date_fin)} · avancement {info.avancement} % · charge prévue {info.charge_prevue} j
+          <strong>{info.libelle}</strong> — {dateFr(info.date_debut)} → {dateFr(info.date_fin)} · avancement {info.avancement} % · charge prévue {info.charge_prevue} j · réalisée {info.charge_reelle} j
           <button className="ml-3 text-primary underline" onClick={() => setInfo(null)}>Fermer</button>
         </div>
       )}
