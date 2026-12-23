@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -71,14 +72,52 @@ def export_pdf_pca(
     """PDF « Plan de Continuité / Restauration d'Activité (PCA/PCRA) ».
 
     applications : lignes triées par criticité décroissante
-        (Application, Éditeur, Disponibilité, Hébergement, Support).
+        (Application, Éditeur, Disponibilité, Hébergement, Support, Contact).
     contacts : lignes du tableau des contacts éditeurs
         (Fournisseur, Objet, Téléphone, Mail, Plage d'intervention).
+
+    Les cellules sont des Paragraph (retour à la ligne automatique, même pour
+    les adresses e-mail longues), avec synthèse par niveau de criticité,
+    couleurs, en-tête/pied de page et pagination.
     """
+    from reportlab.lib.styles import ParagraphStyle
+
     tampon = io.BytesIO()
-    doc = SimpleDocTemplate(tampon, pagesize=A4, title="PCA / PCRA — Plan de Continuité d'Activité", leftMargin=28, rightMargin=28, topMargin=32, bottomMargin=32)
+    doc = SimpleDocTemplate(
+        tampon, pagesize=A4, title="PCA / PCRA — Plan de Continuité d'Activité",
+        leftMargin=28, rightMargin=28, topMargin=48, bottomMargin=40,
+    )
     styles = getSampleStyleSheet()
-    style_section = styles["Heading2"].clone("section", fontSize=12, spaceBefore=14, spaceAfter=6)
+    style_section = styles["Heading2"].clone("section", fontSize=12, spaceBefore=16, spaceAfter=6)
+
+    style_cell = ParagraphStyle("cell", fontName="Helvetica", fontSize=7.5, leading=9.5)
+    style_cell_centré = ParagraphStyle("cellC", parent=style_cell, alignment=1)
+    style_cell_head = ParagraphStyle(
+        "cellH", fontName="Helvetica-Bold", fontSize=7.5, leading=9.5, textColor=colors.white
+    )
+    styles_criticité = {
+        "4": ParagraphStyle("crit4", parent=style_cell_centré, fontName="Helvetica-Bold", textColor=colors.HexColor("#b91c1c")),
+        "3": ParagraphStyle("crit3", parent=style_cell_centré, fontName="Helvetica-Bold", textColor=colors.HexColor("#c2410c")),
+        "2": ParagraphStyle("crit2", parent=style_cell_centré, textColor=colors.HexColor("#854d0e")),
+        "1": ParagraphStyle("crit1", parent=style_cell_centré, textColor=colors.HexColor("#475569")),
+    }
+
+    def _pied(canvas, doc_):
+        """En-tête et pied de page : titre, date, pagination."""
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#cbd5e1"))
+        canvas.setFillColor(colors.HexColor("#64748b"))
+        canvas.setFont("Helvetica", 7)
+        # En-tête (repère de section sur les pages suivantes)
+        canvas.line(28, A4[1] - 30, A4[0] - 28, A4[1] - 30)
+        canvas.drawString(28, A4[1] - 26, "PCA / PCRA — Plan de Continuité / Restauration d'Activité")
+        canvas.drawRightString(A4[0] - 28, A4[1] - 26, date.today().strftime("%d/%m/%Y"))
+        # Pied de page
+        canvas.line(28, 30, A4[0] - 28, 30)
+        canvas.drawString(28, 20, "PilotageSI — document généré automatiquement")
+        canvas.drawRightString(A4[0] - 28, 20, f"Page {doc_.page}")
+        canvas.restoreState()
+
     elements = [
         Paragraph("Plan de Continuité / Restauration d'Activité (PCA / PCRA)", styles["Title"]),
         Paragraph("Annexe numérique — cartographie applicative et contacts des éditeurs", styles["Normal"]),
@@ -87,27 +126,78 @@ def export_pdf_pca(
         elements.append(Paragraph(f"Périmètre : {critere_si}", styles["Normal"]))
     elements += [Paragraph(sous_titre, styles["Normal"]), Spacer(1, 10)]
 
-    def _tableau(entetes: list[str], lignes: list[list[str]], largeurs: list[float]) -> Table:
-        donnees = [entetes] + [l for l in lignes]
+    def _cellule(valeur: str, style: ParagraphStyle) -> Paragraph:
+        return Paragraph((valeur or "—").replace("\n", "<br/>"), style)
+
+    def _tableau(
+        entetes: list[str], lignes: list[list[str]], largeurs: list[float],
+        coloration_criticité: bool = False, centrées: set[int] | None = None,
+    ) -> Table:
+        centrées = centrées or set()
+        donnees: list[list[Any]] = [
+            [_cellule(e, style_cell_head) for e in entetes]
+        ]
+        for ligne in lignes:
+            rangee = []
+            for i, valeur in enumerate(ligne):
+                style = style_cell_centré if i in centrées else style_cell
+                if coloration_criticité and i == 2:
+                    style = styles_criticité.get((valeur or "_")[:1], style_cell_centré)
+                rangee.append(_cellule(valeur, style))
+            donnees.append(rangee)
         table = Table(donnees, repeatRows=1, colWidths=largeurs)
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a5f")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTSIZE", (0, 0), (-1, -1), 7.5),
             ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("LEFTPADDING", (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 4),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f5f8")]),
         ]))
         return table
 
-    # Tableau 1 — applications par criticité décroissante (PCA)
-    elements.append(Paragraph("Applications critiques et besoins en disponibilité", style_section))
+    # Synthèse — nombre d'applications par niveau de criticité (KPI colorés)
     if applications:
-        largeurs = [95, 105, 78, 62, 62, 128]
+        préfixes = [
+            ("4", "Critique ≤ 1 h", "#fee2e2", "#b91c1c"),
+            ("3", "Important ≤ 4 h", "#ffedd5", "#c2410c"),
+            ("2", "Significatif ≤ 24 h", "#fef9c3", "#854d0e"),
+            ("1", "Faible ≤ 28 j", "#e2e8f0", "#475569"),
+        ]
+        compteurs, libellés = [], []
+        for préfixe, libellé, fond, texte in préfixes:
+            total = sum(1 for a in applications if (a[2] or "_")[:1] == préfixe)
+            style_kpi = ParagraphStyle(
+                f"kpi{préfixe}", fontName="Helvetica-Bold", fontSize=13, alignment=1, textColor=colors.HexColor(texte)
+            )
+            style_kpi_lib = ParagraphStyle(
+                f"kpil{préfixe}", fontName="Helvetica", fontSize=7, alignment=1, textColor=colors.HexColor(texte)
+            )
+            compteurs.append(Paragraph(str(total), style_kpi))
+            libellés.append(Paragraph(libellé, style_kpi_lib))
+        kpi = Table([compteurs, libellés], colWidths=[539 / 4] * 4)
+        kpi.setStyle(TableStyle([
+            ("BACKGROUND", (i, 0), (i, -1), colors.HexColor(fond))
+            for i, (_, _, fond, _) in enumerate(préfixes)
+        ] + [
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+            ("TOPPADDING", (0, 0), (-1, -1), 6),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ]))
+        elements.append(kpi)
+        elements.append(Spacer(1, 4))
+
+    # Tableau 1 — applications par criticité décroissante (PCA)
+    elements.append(Paragraph("Applications et besoins en disponibilité", style_section))
+    if applications:
         elements.append(_tableau(
             ["Application", "Éditeur", "Disponibilité", "Hébergement", "Support", "Contact"],
             applications,
-            largeurs,
+            [92, 100, 92, 60, 70, 125],
+            coloration_criticité=True,
+            centrées={2, 3},
         ))
     else:
         elements.append(Paragraph("Aucune application dans le périmètre.", styles["Normal"]))
@@ -118,36 +208,31 @@ def export_pdf_pca(
         elements.append(_tableau(
             ["Fournisseur", "Objet", "Téléphone", "Mail", "Plage d'intervention"],
             contacts,
-            [105, 105, 72, 130, 118],
+            [95, 95, 78, 140, 131],
         ))
     else:
         elements.append(Paragraph("Aucun contact d'éditeur dans le périmètre.", styles["Normal"]))
 
     # Légende — critères de disponibilité (cf. Annexe 4, note explicative)
     elements.append(Paragraph("Critères de disponibilité", style_section))
-    legende = Table(
+    legende = _tableau(
+        ["Niveau", "Besoin", "Durée de remise en service maximale"],
         [
-            ["Niveau", "Besoin", "Durée de remise en service maximale"],
-            ["1", "Faible", "≤ 28 jours"],
-            ["2", "Significatif", "≤ 24 h"],
-            ["3", "Important", "≤ 4 h"],
-            ["4", "Critique", "≤ 1 h"],
+            ["1 — Faible", "L'application peut être indisponible sans limite.", "≤ 28 jours"],
+            ["2 — Significatif", "Absence de besoin critique de disponibilité.", "≤ 24 h"],
+            ["3 — Important", "Indisponibilité possible pendant une courte durée.", "≤ 4 h"],
+            ["4 — Critique", "L'application ne doit pas être indisponible.", "≤ 1 h"],
         ],
-        colWidths=[45, 90, 200],
+        [95, 250, 194],
+        coloration_criticité=True,
     )
-    legende.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a5f")),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("FONTSIZE", (0, 0), (-1, -1), 8),
-        ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
-    ]))
     elements.append(legende)
     elements.append(Spacer(1, 10))
     elements.append(Paragraph(
         "Document généré automatiquement par PilotageSI à partir de la cartographie du SI "
         "(import « Plan blanc numérique — Annexe 4 »).", styles["Italic"]
     ))
-    doc.build(elements)
+    doc.build(elements, onFirstPage=_pied, onLaterPages=_pied)
     return tampon.getvalue()
 
 
