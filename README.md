@@ -88,8 +88,8 @@ PilotageSI/
 ## Tests et CI
 
 ```bash
-cd backend && python -m pytest tests/ -v      # 69 tests unitaires
-cd frontend && npm run test                   # 27 tests unitaires (vitest)
+cd backend && python -m pytest tests/ -v      # 72 tests unitaires
+cd frontend && npm run test                   # 31 tests unitaires (vitest)
 ```
 
 Le workflow `.github/workflows/ci.yml` exécute les deux suites et le build frontend à chaque

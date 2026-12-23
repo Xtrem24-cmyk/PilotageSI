@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   Background, Controls, MiniMap, ReactFlow, type Edge, type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { api } from "@/lib/api";
+import { api, downloadFile } from "@/lib/api";
 import type { Application, Equipement, Flux } from "@/lib/types";
 import { Badge, Button, Card, DataTable, ErrorBanner, Field, Input, Modal, PageHeader, Select, Spinner } from "@/components/ui";
 import CartographieFournisseurs from "@/components/CartographieFournisseurs";
@@ -32,6 +32,9 @@ export default function Cartographie() {
   const [onglet, setOnglet] = useState<"graphe" | "applications" | "equipements" | "flux" | "fournisseurs">("graphe");
   const [creation, setCreation] = useState<TypeCarto | null>(null);
   const [edition, setEdition] = useState<{ type: TypeCarto; objet: Application | Equipement | Flux } | null>(null);
+  const [importEnCours, setImportEnCours] = useState(false);
+  const [messageImport, setMessageImport] = useState<string | null>(null);
+  const champFichier = useRef<HTMLInputElement>(null);
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -51,6 +54,31 @@ export default function Cartographie() {
   }, [siActif]);
 
   useEffect(charger, [charger]);
+
+  const importerPlanBlanc = async (fichier: File) => {
+    setImportEnCours(true);
+    setMessageImport(null);
+    setErreur(null);
+    try {
+      const donnees = new FormData();
+      donnees.append("file", fichier);
+      const stats = await api.post<Record<"applications_creees" | "applications_maj" | "prestataires_creees" | "prestataires_maj" | "contrats_crees", number>>(
+        "/cartographie/importer-plan-blanc",
+        donnees,
+        true,
+      );
+      setMessageImport(
+        `Plan blanc importé : ${stats.applications_creees} application(s) créée(s), ${stats.applications_maj} mise(s) à jour, ` +
+        `${stats.prestataires_creees} éditeur(s) créé(s), ${stats.prestataires_maj} mis(es) à jour, ${stats.contrats_crees} contrat(s) créé(s)`,
+      );
+      charger();
+    } catch (err) {
+      setErreur(err instanceof Error ? err.message : "Erreur d'import du Plan blanc");
+    } finally {
+      setImportEnCours(false);
+      if (champFichier.current) champFichier.current.value = "";
+    }
+  };
 
   const { noeuds, aretes } = useMemo(() => {
     const n: Node[] = [];
@@ -138,6 +166,19 @@ export default function Cartographie() {
               <option value="flux">Flux</option>
               <option value="fournisseurs">Fournisseurs</option>
             </Select>
+            <input
+              ref={champFichier}
+              type="file"
+              accept=".xlsx"
+              className="hidden"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) void importerPlanBlanc(f); }}
+            />
+            <Button variant="secondary" disabled={importEnCours} onClick={() => champFichier.current?.click()} title="Importer le classeur « Plan blanc numérique — Annexe 4 » (applications + contacts éditeurs)">
+              {importEnCours ? "Import…" : "⬆ Plan blanc (Excel)"}
+            </Button>
+            <Button variant="secondary" onClick={() => downloadFile("/cartographie/plan-continuite")} title="Télécharger le Plan de Continuité / Restauration d'Activité (PCA/PCRA) en PDF">
+              PCA / PCRA (PDF)
+            </Button>
             <Button onClick={() => setCreation(onglet === "applications" ? "application" : onglet === "equipements" ? "equipement" : onglet === "flux" ? "flux" : "equipement")}>
               + Ajouter
             </Button>
@@ -145,6 +186,11 @@ export default function Cartographie() {
         }
       />
       <ErrorBanner message={erreur} />
+      {messageImport && (
+        <div className="mb-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">
+          {messageImport}
+        </div>
+      )}
       {onglet === "fournisseurs" ? (
         <CartographieFournisseurs />
       ) : chargement ? (

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import date
+
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 
 from app.core.deps import DbDep, UserDep, get_user_si_ids, require_roles
@@ -15,6 +17,11 @@ from app.schemas.cartographie import (
     FluxCreate, FluxRead, FluxUpdate,
     PrestataireCreate, PrestataireRead, PrestataireUpdate,
     VueCreate, VueRead, VueUpdate,
+)
+from app.services.export_service import export_pdf_pca
+from app.services.plan_blanc_service import (
+    _cle as cle_rapprochement,
+    importer_plan_blanc as importer_plan_blanc_service,
 )
 from app.services.si_service import filtre_si, get_si_ids, log_audit, set_si_ids
 
@@ -244,6 +251,115 @@ async def _prestataire_read(db, prestataire: Prestataire) -> PrestataireRead:
             )
     data.alertes.sort(key=lambda a: a.jours_restants if a.jours_restants is not None else 10**9)
     return data
+
+
+ORDRE_CRITICITE = {"vitale": 4, "haute": 3, "moyenne": 2, "basse": 1}
+LIBELLE_DISPONIBILITE = {
+    "vitale": "4 — Critique (≤ 1 h)",
+    "haute": "3 — Important (≤ 4 h)",
+    "moyenne": "2 — Significatif (≤ 24 h)",
+    "basse": "1 — Faible (≤ 28 j)",
+}
+
+
+@router.post("/importer-plan-blanc")
+async def importer_plan_blanc(
+    db: DbDep,
+    user: UserDep,
+    file: UploadFile = File(...),
+    si_id: int | None = None,
+):
+    """Import du classeur « Plan blanc numérique — Annexe 4 » (xlsx).
+
+    Synchronisation par upsert (aucune suppression) : les applications sont
+    rapprochées par nom, les prestataires/contrats par fournisseur.
+    """
+    contenu = await file.read()
+    if not contenu:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Fichier vide")
+    si_ids = [si_id] if si_id else []
+    try:
+        stats = await importer_plan_blanc_service(db, user.id, contenu, si_ids)
+    except HTTPException:
+        raise
+    except Exception as erreur:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Import impossible : fichier xlsx non reconnu ({erreur})",
+        )
+    return stats
+
+
+@router.get("/plan-continuite")
+async def plan_continuite(db: DbDep, user: UserDep):
+    """PDF PCA / PCRA : applications par criticité décroissante + contacts éditeurs."""
+    perimetre = await get_user_si_ids(db, user)
+
+    query = select(Application).order_by(Application.nom)
+    query = filtre_si(query, "application", perimetre, Application.id)
+    applications = (await db.scalars(query)).all()
+
+    query_p = select(Prestataire).order_by(Prestataire.nom)
+    query_p = filtre_si(query_p, "prestataire", perimetre, Prestataire.id)
+    prestataires = (await db.scalars(query_p)).all()
+
+    par_cle = {cle_rapprochement(p.nom): p for p in prestataires}
+
+    def _support(editeur: str | None) -> Prestataire | None:
+        if not editeur:
+            return None
+        cle = cle_rapprochement(editeur)
+        if cle in par_cle:
+            return par_cle[cle]
+        for cle_presta, prestataire in par_cle.items():
+            if cle in cle_presta or cle_presta in cle:
+                return prestataire
+        return None
+
+    lignes_apps = []
+    for application in sorted(
+        applications,
+        key=lambda a: (-ORDRE_CRITICITE.get(a.criticite or "", 0), a.nom.lower()),
+    ):
+        support = _support(application.editeur)
+        contact = ""
+        if support:
+            contact = " · ".join(
+                valeur
+                for valeur in (support.contact_tel, support.contact_email)
+                if valeur
+            )
+        lignes_apps.append([
+            application.nom,
+            application.editeur or "—",
+            LIBELLE_DISPONIBILITE.get(application.criticite or "", application.criticite or "—"),
+            application.hebergement or "—",
+            support.nom if support else "—",
+            contact or "—",
+        ])
+
+    lignes_contacts = []
+    for prestataire in prestataires:
+        contrat = next((c for c in prestataire.contrats if c.statut == "actif"), None) \
+            or (prestataire.contrats[0] if prestataire.contrats else None)
+        lignes_contacts.append([
+            prestataire.nom,
+            contrat.libelle if contrat else "—",
+            prestataire.contact_tel or "—",
+            prestataire.contact_email or "—",
+            (contrat.notes if contrat else None) or prestataire.notes or "—",
+        ])
+
+    sous_titre = (
+        f"Édité le {date.today().strftime('%d/%m/%Y')} — "
+        f"{len(lignes_apps)} application(s), {len(lignes_contacts)} éditeur(s)/fournisseur(s)"
+    )
+    contenu_pdf = export_pdf_pca(sous_titre, lignes_apps, lignes_contacts)
+    return Response(
+        content=contenu_pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="pca-pcra-plan-continuite.pdf"'},
+    )
 
 
 @router.get("/prestataires", response_model=list[PrestataireRead])
