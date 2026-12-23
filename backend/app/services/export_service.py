@@ -63,6 +63,103 @@ def export_pdf(titre: str, entetes: list[str], lignes: list[list[Any]], sous_tit
     return tampon.getvalue()
 
 
+def export_pdf_rapport(
+    titre: str,
+    sous_titre: str,
+    sections: list[dict],
+    critere_si: str = "",
+) -> bytes:
+    """PDF multi-sections pour les rapports de pilotage.
+
+    Chaque section est un dict :
+        {"titre": str,
+         "kpis": [(libellé, valeur), ...],            # optionnel : bandeau de compteurs
+         "tableau": (entetes, lignes, largeurs),      # optionnel : un tableau
+         "texte": str}                                # optionnel : paragraphe
+    Les cellules sont des Paragraph (retour à la ligne automatique) et les
+    en-têtes de tableaux sont répétés en haut de page.
+    """
+    from reportlab.lib.styles import ParagraphStyle
+
+    tampon = io.BytesIO()
+    doc = SimpleDocTemplate(
+        tampon, pagesize=A4, title=titre,
+        leftMargin=28, rightMargin=28, topMargin=48, bottomMargin=40,
+    )
+    styles = getSampleStyleSheet()
+    style_section = styles["Heading2"].clone("section", fontSize=12, spaceBefore=16, spaceAfter=6)
+    style_cell = ParagraphStyle("cell", fontName="Helvetica", fontSize=7.5, leading=9.5)
+    style_cell_head = ParagraphStyle(
+        "cellH", fontName="Helvetica-Bold", fontSize=7.5, leading=9.5, textColor=colors.white
+    )
+
+    def _pied(canvas, doc_):
+        canvas.saveState()
+        canvas.setStrokeColor(colors.HexColor("#cbd5e1"))
+        canvas.setFillColor(colors.HexColor("#64748b"))
+        canvas.setFont("Helvetica", 7)
+        canvas.line(28, A4[1] - 30, A4[0] - 28, A4[1] - 30)
+        canvas.drawString(28, A4[1] - 26, titre)
+        canvas.drawRightString(A4[0] - 28, A4[1] - 26, date.today().strftime("%d/%m/%Y"))
+        canvas.line(28, 30, A4[0] - 28, 30)
+        canvas.drawString(28, 20, "PilotageSI — document généré automatiquement")
+        canvas.drawRightString(A4[0] - 28, 20, f"Page {doc_.page}")
+        canvas.restoreState()
+
+    elements = [Paragraph(titre, styles["Title"])]
+    if critere_si:
+        elements.append(Paragraph(f"Périmètre : {critere_si}", styles["Normal"]))
+    elements += [Paragraph(sous_titre, styles["Normal"]), Spacer(1, 8)]
+
+    def _paragraphe(valeur: str) -> Paragraph:
+        return Paragraph((valeur or "—").replace("\n", "<br/>"), style_cell)
+
+    for section in sections:
+        elements.append(Paragraph(section.get("titre", ""), style_section))
+        kpis = section.get("kpis") or []
+        if kpis:
+            n = len(kpis)
+            cellules = [
+                Paragraph(
+                    f'<font size="11"><b>{valeur}</b></font><br/><font size="6.5">{libelle}</font>',
+                    ParagraphStyle(f"kpi{i}", alignment=1),
+                )
+                for i, (libelle, valeur) in enumerate(kpis)
+            ]
+            bandeau = Table([cellules], colWidths=[539 / n] * n)
+            bandeau.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f2f5f8")),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]))
+            elements += [bandeau, Spacer(1, 6)]
+        tableau = section.get("tableau")
+        if tableau:
+            entetes, lignes, largeurs = tableau
+            donnees = [[Paragraph(e, style_cell_head) for e in entetes]]
+            for ligne in lignes:
+                donnees.append([_paragraphe(str(c)) for c in ligne])
+            table = Table(donnees, repeatRows=1, colWidths=largeurs)
+            table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1e3a5f")),
+                ("GRID", (0, 0), (-1, -1), 0.4, colors.grey),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+                ("LEFTPADDING", (0, 0), (-1, -1), 4),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f2f5f8")]),
+            ]))
+            elements.append(table)
+        if section.get("texte"):
+            elements += [Spacer(1, 4), Paragraph(section["texte"], styles["Normal"])]
+
+    doc.build(elements, onFirstPage=_pied, onLaterPages=_pied)
+    return tampon.getvalue()
+
+
 def export_pdf_pca(
     sous_titre: str,
     applications: list[list[str]],

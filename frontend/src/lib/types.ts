@@ -474,3 +474,41 @@ export interface ResultatImport {
   ignores: number;
   total: number;
 }
+
+// ------------------------------------------------------------------ Pilotage
+
+export interface Alerte {
+  categorie: string;
+  titre: string;
+  detail: string;
+  lien: string;
+  urgence: "haute" | "moyenne" | "faible";
+}
+
+export interface ReponseAlertes {
+  total: number;
+  categories: Record<string, Alerte[]>;
+  alertes: Alerte[];
+}
+
+export type ValeursKpi = {
+  projets_total: number;
+  projets_en_cours: number;
+  projets_en_retard: number;
+  avancement_moyen: number;
+  budget_prevu: number;
+  budget_engage: number;
+  actions_ouvertes: number;
+  actions_en_retard: number;
+  risques_total: number;
+  risques_critiques: number;
+  taux_has: number | null;
+  taux_nis2: number | null;
+  maturite_nis2: number | null;
+  cve_ouvertes: number;
+  documents: number;
+  preuves: number;
+  audits_en_cours: number;
+};
+
+export type HistoriqueKpi = { date: string } & Partial<ValeursKpi>;

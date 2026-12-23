@@ -57,6 +57,15 @@ async def dashboard_global(db: DbDep, user: UserDep):
 
     nb_documents = await db.scalar(select(func.count(Document.id)))
 
+    # Historisation KPI : enregistre (ou met à jour) l'instantané du jour sans
+    # jamais casser l'affichage du tableau de bord en cas d'erreur.
+    try:
+        from app.services.pilotage_service import collecter_kpis, enregistrer_instantane
+
+        await enregistrer_instantane(db, await collecter_kpis(db, perimetre))
+    except Exception:  # pragma: no cover - l'auto-capture ne doit pas bloquer le dashboard
+        pass
+
     return {
         "projets": {
             "total": len(projets),

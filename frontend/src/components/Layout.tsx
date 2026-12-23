@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  AlertTriangle, Award, Bug, Building2, ClipboardCheck, ClipboardList, FileSearch, FolderKanban,
+  AlertTriangle, Award, Bell, Bug, Building2, ClipboardCheck, ClipboardList, FileSearch, FolderKanban,
   FolderOpen, LayoutDashboard, ListChecks, Milestone, Network, Scale, Settings, ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "@/auth/AuthContext";
@@ -13,6 +13,7 @@ import type { SI } from "@/lib/types";
 
 const LIENS = [
   { to: "/", label: "Tableau de bord", fin: true, Icone: LayoutDashboard },
+  { to: "/alertes", label: "Mes alertes", Icone: Bell, badge: true },
   { to: "/direction", label: "Direction", Icone: Building2 },
   { to: "/actions", label: "Plan d'actions", Icone: ListChecks },
   { to: "/projets", label: "Projets", Icone: FolderKanban },
@@ -35,9 +36,26 @@ export default function Layout() {
   const navigate = useNavigate();
   const { sis, siActif, setSiActif } = useSis();
   const [modaleMotDePasse, setModaleMotDePasse] = useState(false);
+  const [nbAlertes, setNbAlertes] = useState<number | null>(null);
   const [rechercheSi, setRechercheSi] = useState("");
   const recherche = rechercheSi.trim().toLowerCase();
   const sisFiltres = recherche ? sis.filter((s: SI) => s.nom.toLowerCase().includes(recherche)) : sis;
+
+  // Compteur d'alertes consolidées (badge du menu) — rafraîchi toutes les 5 min
+  useEffect(() => {
+    let annule = false;
+    const charger = () =>
+      api
+        .get<{ total: number }>("/alertes")
+        .then((r) => !annule && setNbAlertes(r.total))
+        .catch(() => undefined);
+    charger();
+    const id = window.setInterval(charger, 5 * 60 * 1000);
+    return () => {
+      annule = true;
+      window.clearInterval(id);
+    };
+  }, []);
 
   return (
     <div className="flex min-h-screen">
@@ -88,16 +106,16 @@ export default function Layout() {
         </div>
         <nav className="flex-1 overflow-y-auto px-2 py-3">
           <div className="mb-1 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Pilotage</div>
-          {LIENS.slice(0, 6).map((l) => (
-            <LienNav key={l.to} lien={l} />
+          {LIENS.slice(0, 7).map((l) => (
+            <LienNav key={l.to} lien={l} badge={nbAlertes ?? undefined} />
           ))}
           <div className="mb-1 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Sécurité &amp; conformité</div>
-          {LIENS.slice(6, 14).map((l) => (
-            <LienNav key={l.to} lien={l} />
+          {LIENS.slice(7, 15).map((l) => (
+            <LienNav key={l.to} lien={l} badge={nbAlertes ?? undefined} />
           ))}
           <div className="mb-1 mt-3 px-2 text-2xs font-semibold uppercase tracking-wider text-slate-500">Système</div>
-          {LIENS.slice(14).map((l) => (
-            <LienNav key={l.to} lien={l} />
+          {LIENS.slice(15).map((l) => (
+            <LienNav key={l.to} lien={l} badge={nbAlertes ?? undefined} />
           ))}
         </nav>
         <div className="border-t border-slate-700 px-3 py-3 text-2xs">
@@ -198,7 +216,7 @@ function ModaleMotDePasse({ open, onClose }: { open: boolean; onClose: () => voi
   );
 }
 
-function LienNav({ lien }: { lien: { to: string; label: string; fin?: boolean; Icone: React.ComponentType<{ className?: string }> } }) {
+function LienNav({ lien, badge }: { lien: { to: string; label: string; fin?: boolean; badge?: boolean; Icone: React.ComponentType<{ className?: string }> }; badge?: number }) {
   const { Icone } = lien;
   return (
     <NavLink
@@ -217,7 +235,10 @@ function LienNav({ lien }: { lien: { to: string; label: string; fin?: boolean; I
             className={`absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r bg-primary ${isActive ? "" : "hidden"}`}
           />
           <Icone className={`h-4 w-4 shrink-0 ${isActive ? "text-primary" : "text-slate-400 group-hover:text-slate-200"}`} />
-          <span className="truncate">{lien.label}</span>
+          <span className="flex-1 truncate">{lien.label}</span>
+          {lien.badge && badge != null && badge > 0 && (
+            <span className="ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-2xs font-bold text-white">{badge > 99 ? "99+" : badge}</span>
+          )}
         </>
       )}
     </NavLink>

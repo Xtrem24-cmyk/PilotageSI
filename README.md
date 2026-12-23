@@ -88,7 +88,7 @@ PilotageSI/
 ## Tests et CI
 
 ```bash
-cd backend && python -m pytest tests/ -v      # 72 tests unitaires
+cd backend && python -m pytest tests/ -v      # 78 tests unitaires
 cd frontend && npm run test                   # 31 tests unitaires (vitest)
 ```
 

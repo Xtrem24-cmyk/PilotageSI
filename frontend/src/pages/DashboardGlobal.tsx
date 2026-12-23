@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import { api } from "@/lib/api";
-import type { GlobalDashboard } from "@/lib/types";
-import { Card, ErrorBanner, PageHeader, Spinner } from "@/components/ui";
+import { BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, CartesianGrid } from "recharts";
+import { api, downloadFile } from "@/lib/api";
+import type { GlobalDashboard, HistoriqueKpi } from "@/lib/types";
+import { Button, Card, ErrorBanner, PageHeader, Spinner } from "@/components/ui";
 import { libelle, tauxPourSi } from "@/lib/format";
 import { useSis, siQuery } from "@/hooks/useSis";
 
@@ -12,7 +12,9 @@ const COULEURS = ["#0e7490", "#f59e0b", "#ef4444", "#22c55e", "#8b5cf6", "#64748
 export default function DashboardGlobal() {
   const { siActif } = useSis();
   const [data, setData] = useState<GlobalDashboard | null>(null);
+  const [historique, setHistorique] = useState<HistoriqueKpi[]>([]);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setErreur(null);
@@ -20,7 +22,24 @@ export default function DashboardGlobal() {
       .get<GlobalDashboard>(`/dashboard/global${siQuery(siActif)}`)
       .then(setData)
       .catch((e) => setErreur(e.message));
+    api
+      .get<HistoriqueKpi[]>("/ops/kpi/historique?limite=104")
+      .then(setHistorique)
+      .catch(() => setHistorique([]));
   }, [siActif]);
+
+  async function prendreInstantane() {
+    setMessage(null);
+    setErreur(null);
+    try {
+      await api.post("/ops/kpi/instantane");
+      const h = await api.get<HistoriqueKpi[]>("/ops/kpi/historique?limite=104");
+      setHistorique(h);
+      setMessage("Instantané KPI enregistré pour aujourd'hui.");
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
 
   if (erreur) return <ErrorBanner message={erreur} />;
   if (!data) return <Spinner />;
@@ -44,9 +63,15 @@ export default function DashboardGlobal() {
         title="Tableau de bord DSI"
         subtitle="Vue consolidée du portefeuille, des actions, des risques et de la conformité"
         actions={
-          <Link to="/direction" className="rounded-md border border-border bg-white px-3 py-2 text-sm hover:bg-slate-50">
-            Vue Direction →
-          </Link>
+          <div className="flex items-center gap-2">
+            <Button variant="secondary" onClick={() => downloadFile("/ops/rapport-pilotage")}>
+              Rapport de pilotage (PDF)
+            </Button>
+            <Button variant="secondary" onClick={prendreInstantane}>Prendre un instantané</Button>
+            <Link to="/direction" className="rounded-md border border-border bg-white px-3 py-2 text-sm hover:bg-slate-50">
+              Vue Direction →
+            </Link>
+          </div>
         }
       />
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
@@ -58,6 +83,33 @@ export default function DashboardGlobal() {
           </Link>
         ))}
       </div>
+      {message && <div className="mt-4 rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">{message}</div>}
+
+      {historique.length >= 1 && (
+        <div className="mt-6">
+          <Card title="Évolution des indicateurs (historique KPI)">
+            <ResponsiveContainer width="100%" height={260}>
+              <LineChart data={historique}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                <XAxis dataKey="date" fontSize={11} tickFormatter={(v: string) => v.slice(5)} />
+                <YAxis fontSize={11} />
+                <Tooltip />
+                <Legend />
+                <Line type="monotone" dataKey="projets_en_retard" name="Projets en retard" stroke="#ef4444" dot={false} />
+                <Line type="monotone" dataKey="actions_en_retard" name="Actions en retard" stroke="#f59e0b" dot={false} />
+                <Line type="monotone" dataKey="risques_critiques" name="Risques critiques" stroke="#8b5cf6" dot={false} />
+                <Line type="monotone" dataKey="taux_has" name="Taux HAS (%)" stroke="#0e7490" dot={false} />
+                <Line type="monotone" dataKey="taux_nis2" name="Taux NIS2 (%)" stroke="#22c55e" dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
+            <p className="mt-2 text-xs text-slate-400">
+              Un instantané est enregistré automatiquement à chaque ouverture du tableau de bord (1 par jour) ;
+              le bouton « Prendre un instantané » force une mise à jour immédiate.
+            </p>
+          </Card>
+        </div>
+      )}
+
       <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card title="Actions par origine">
           {parOrigine.length === 0 ? (
