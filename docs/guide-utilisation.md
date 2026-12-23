@@ -43,8 +43,9 @@ colonne enregistre immédiatement le changement (par exemple passer une action �
 
 | Menu | Contenu |
 |---|---|
-| **Tableau de bord DSI** | Projets en cours/en retard, risques critiques, conformité HAS et NIS2 |
+| **Tableau de bord DSI** | Projets en cours/en retard, risques critiques, conformité HAS et NIS2, **courbe d'évolution des indicateurs** (historisation quotidienne des KPI), **rapport de pilotage mensuel en un clic** (PDF direction) et bouton « Prendre un instantané » |
 | **Tableau de bord Direction** | Indicateurs synthétiques et KPI graphiques |
+| **Mes alertes** | **Centre d'alertes consolidé** : projets et actions en retard, contrats/licences à échéance (≤ 90 j), PAS à réviser, bulletins CVE à traiter, autorisations RGPD en attente de validation, sauvegarde trop ancienne ou absente. Regroupement par catégorie, niveau d'urgence (haute/moyenne/faible) et lien direct vers le module concerné ; **badge compteur** sur le menu, rafraîchi toutes les 5 minutes |
 | **Projets** | Portefeuille, fiches projet (budget exploitation/investissement par exercice, ressources, charges), Gantt (fenêtre de **15 mois glissants** par défaut, vues **mensuelle / trimestrielle / semestrielle / annuelle**, filtre entre deux dates, échelle ajustée automatiquement à la largeur de la page sans défilement horizontal, **charge réalisée/prévue affichée sur chaque ligne**), tâches avec sous-étapes hiérarchiques, affectation à un utilisateur, commentaires, jalons, dépendances, pièces jointes intégrées à la GED. Références `PRJ-AAAA-NNNN`. Un projet dont la date de fin est dépassée passe automatiquement « En retard » ; un projet n'est jamais supprimé mais passe au statut **« Annulé »** (traçabilité conservée). Vue **Kanban** par statut ou priorité |
 | **Conformité (NIS2)** | Référentiels NIS2, ISO 27001, HDS, ANSSI, CIS Controls. Évaluation par mesure (Applicable, Mis en œuvre, Partiellement, Non mis en œuvre, Non applicable), niveaux de maturité 0 à 5, gap analysis et plan de remédiation, preuves et actions rattachées |
 | **Certification HAS** | Référentiel (chapitres, critères, sous-critères), évaluations Conforme / Partiellement conforme / Non conforme / Non évalué, plans d'actions, preuves. Taux de conformité calculé « conforme + 0,5 × partiellement / évalués » avec code couleur : **vert ≥ 75 %**, **jaune ≥ 50 %**, **rouge < 50 %** (KPI global et taux par chapitre) |
@@ -58,7 +59,7 @@ colonne enregistre immédiatement le changement (par exemple passer une action �
 | **Cartographie** | Applications, équipements (serveur, switch, firewall, poste, VPN) et flux (source, destination, protocole, port) — vue graphique interactive. **Import « Plan blanc numérique — Annexe 4 »** : bouton ⬆ Plan blanc (Excel) qui importe la cartographie applicative (53 lignes : éditeur, criticité mappée depuis le « Besoin en disponibilité » 1‑4, hébergement, caractéristiques techniques en description structurée) et les **contacts des éditeurs** (téléphone, mail, contrats de support/maintenance). Synchronisation par upsert : les éléments sont rapprochés par nom (aucune suppression, les données locales sont préservées). **PDF PCA / PCRA** : bouton « PCA / PCRA (PDF) » qui génère le Plan de Continuité / Restauration d'Activité (synthèse par niveau de criticité avec compteurs colorés, applications triées par criticité décroissante avec durée de remise en service, hébergement et contact support ; contacts des éditeurs avec plage d'intervention ; légende des critères de disponibilité 1‑4 ; en‑tête/pied de page avec pagination, texte des cellules renvoyé automatiquement à la ligne) |
 | **Cartographie fournisseurs** | Fournisseurs/prestataires (hébergeur, éditeur, intégrateur, télécom…) avec contacts, pays d'hébergement des données (RGPD), contrats/licences/maintenances (échéances, coût annuel, tacite reconduction, alertes à 90 jours), PAS (plan de sécurisation : statut, date, prochaine révision), pièces jointes intégrées à la GED |
 | **Audits** | Audits internes/externes, constats (point fort, écart, remarque), constats convertibles en actions |
-| **Administration** | Utilisateurs et rôles (admin, dsi, rssi, direction, auditeur, utilisateur), périmètre SI de chaque compte, SIs, journal d'audit, sauvegardes, **intégrations** (connecteur BlueKango pour le plan d'action) |
+| **Administration** | Utilisateurs et rôles (admin, dsi, rssi, direction, auditeur, utilisateur), périmètre SI de chaque compte, SIs, journal d'audit, sauvegardes, **intégrations** (connecteur BlueKango pour le plan d'action), **revue des habilitations (exigence NIS2)** : export PDF/CSV des comptes (rôle, activation, dernière connexion, périmètres SI) et désactivation en un clic des comptes inactifs depuis plus de N jours (90 par défaut, comptes admin et courant exclus) |
 
 ## Conformité RGPD
 
@@ -180,6 +181,27 @@ preuve, déclarant et journal de suivi BK.
 Depuis chaque module, bouton d'export vers **Excel (.xlsx)**, **PDF** ou **Word (.docx)** selon le
 type d'objet (registre des risques, plan d'actions, évaluations de conformité, journaux…).
 
+## Rapport de pilotage et historisation des KPI
+
+- **Rapport de pilotage mensuel (PDF)** : bouton « Rapport de pilotage (PDF) » du tableau de bord.
+  Document de synthèse pour la direction : bandeau d'indicateurs (projets, budgets engagés,
+  retards, risques critiques, taux HAS/NIS2, CVE ouvertes), projets et actions en retard,
+  top 10 des risques critiques, taux de conformité par SI, bulletins CVE en cours, contrats
+  et licences à échéance ≤ 90 j, et compteurs d'alertes par catégorie.
+- **Historisation des KPI** : un instantané des indicateurs est enregistré **automatiquement
+  chaque jour** (à la première ouverture du tableau de bord) — le bouton « Prendre un
+  instantané » force une capture immédiate. La courbe « Évolution des indicateurs » du tableau
+  de bord trace les projets/actions en retard, les risques critiques et les taux HAS/NIS2 dans
+  la durée (≈ 2 ans d'historique).
+
+## Sécurité des accès
+
+- **Verrouillage anti brute-force** : après **5 échecs de connexion** pour un même compte,
+  le login est bloqué **15 minutes** (réponse HTTP 429).
+- La **revue des habilitations** (Administration) répond à l'exigence NIS2 de gestion des accès :
+  export PDF/CSV de tous les comptes (rôle, activation, **dernière connexion**, périmètres SI)
+  et désactivation groupée des comptes inactifs (seuil paramétrable, 90 jours par défaut).
+
 ## Sauvegardes
 
 Menu **Administration → Sauvegardes** :
@@ -209,7 +231,7 @@ Un compte peut être limité à certains SI : il ne voit alors que les données 
 
 ```bash
 # Backend
-cd backend && python -m pytest tests/ -v          # 72 tests
+cd backend && python -m pytest tests/ -v          # 78 tests
 
 # Frontend
 cd frontend && npm run test                       # 31 tests

@@ -1,8 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
-    actions, audits, auth, bluekango, cartographie, conformite, dashboard, ged, has,
-    ops, preuves, projets, risques, rgpd, si, veille,
+    actions, alertes, audits, auth, bluekango, cartographie, conformite, dashboard,
+    ged, has, ops, preuves, projets, risques, rgpd, si, veille,
 )
 from app.core.config import settings
 
@@ -14,6 +14,7 @@ async def sante() -> dict:
     return {"status": "ok", "app": settings.app_name, "version": settings.version}
 
 api_router.include_router(auth.router)
+api_router.include_router(alertes.router)
 api_router.include_router(si.router)
 api_router.include_router(si.admin_router)
 api_router.include_router(projets.router)

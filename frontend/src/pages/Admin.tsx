@@ -26,7 +26,7 @@ interface Sauvegarde {
 
 export default function Admin() {
   const { siActif, setSiActif } = useSis();
-  const [onglet, setOnglet] = useState<"si" | "utilisateurs" | "sauvegardes" | "journal" | "integration">("si");
+  const [onglet, setOnglet] = useState<"si" | "utilisateurs" | "habilitations" | "sauvegardes" | "journal" | "integration">("si");
   const [sis, setSis] = useState<SI[]>([]);
   const [utilisateurs, setUtilisateurs] = useState<Utilisateur[]>([]);
   const [journal, setJournal] = useState<Journal[]>([]);
@@ -39,6 +39,7 @@ export default function Admin() {
   const [editionSi, setEditionSi] = useState<SI | null>(null);
   const [editionUtilisateur, setEditionUtilisateur] = useState<Utilisateur | null>(null);
   const [mfaUtilisateur, setMfaUtilisateur] = useState<Utilisateur | null>(null);
+  const [joursInactifs, setJoursInactifs] = useState("90");
 
   const charger = useCallback(() => {
     setErreur(null);
@@ -86,6 +87,28 @@ export default function Admin() {
     }
   }
 
+  async function desactiverInactifs() {
+    setMessage(null);
+    setErreur(null);
+    const jours = parseInt(joursInactifs, 10);
+    if (!Number.isFinite(jours) || jours < 1) {
+      setErreur("Nombre de jours invalide.");
+      return;
+    }
+    if (!window.confirm(`Désactiver les comptes actifs sans connexion depuis ${jours} jours ? Les comptes admin et votre compte sont exclus.`)) return;
+    try {
+      const r = await api.post<{ desactives: string[]; jours: number }>(`/ops/desactiver-inactifs?jours=${jours}`);
+      setMessage(
+        r.desactives.length === 0
+          ? `Aucun compte inactif depuis plus de ${jours} jours.`
+          : `Comptes désactivés : ${r.desactives.join(", ")}`
+      );
+      charger();
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : "Erreur");
+    }
+  }
+
   async function supprimerSi(s: SI) {
     if (!window.confirm(`Supprimer le SI « ${s.nom} » ? Les données rattachées resteront accessibles mais sans rattachement.`)) return;
     setErreur(null);
@@ -118,6 +141,7 @@ export default function Admin() {
           <Select value={onglet} onChange={(e) => setOnglet(e.target.value as typeof onglet)} className="w-56">
             <option value="si">Systèmes d'information</option>
             <option value="utilisateurs">Utilisateurs</option>
+            <option value="habilitations">Revue des habilitations (NIS2)</option>
             <option value="sauvegardes">Sauvegardes</option>
             <option value="journal">Journal d'audit</option>
             <option value="integration">Intégrations</option>
@@ -185,6 +209,41 @@ export default function Admin() {
             keyOf={(u) => u.id}
           />
         </Card>
+      )}
+
+      {onglet === "habilitations" && (
+        <div className="space-y-4">
+          <Card title="Revue des habilitations (exigence NIS2)">
+            <p className="mb-3 text-sm text-slate-600">
+              Export de la liste des comptes : e-mail, nom, rôle, activation, dernière connexion, date de
+              création et périmètres SI. À conserver comme preuve de la revue périodique des accès.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => downloadFile("/ops/revue-habilitations?format=pdf")}>Export PDF</Button>
+              <Button variant="secondary" onClick={() => downloadFile("/ops/revue-habilitations?format=csv")}>Export CSV</Button>
+            </div>
+          </Card>
+          <Card title="Désactivation des comptes inactifs">
+            <p className="mb-3 text-sm text-slate-600">
+              Désactive automatiquement les comptes actifs sans connexion depuis N jours (par défaut 90,
+              recommandation NIS2). Un compte jamais connecté est concerné si sa création dépasse le seuil.
+              Les comptes <strong>admin</strong> et votre propre compte sont exclus.
+            </p>
+            <div className="flex flex-wrap items-end gap-2">
+              <Field label="Seuil d'inactivité (jours)">
+                <Input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={joursInactifs}
+                  onChange={(e) => setJoursInactifs(e.target.value)}
+                  className="w-32"
+                />
+              </Field>
+              <Button variant="secondary" onClick={desactiverInactifs}>Désactiver les comptes inactifs</Button>
+            </div>
+          </Card>
+        </div>
       )}
 
       {onglet === "sauvegardes" && (
