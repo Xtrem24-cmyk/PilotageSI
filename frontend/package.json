@@ -1,7 +1,11 @@
 {
   "name": "pilotagesi-frontend",
   "private": true,
+ vibe/evolutions-alertes-kpi-071ecc
   "version": "0.18.0",
+  
+ 
+ main
   "type": "module",
   "scripts": {
     "dev": "vite",
