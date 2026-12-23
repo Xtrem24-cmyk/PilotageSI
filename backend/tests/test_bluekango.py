@@ -578,3 +578,134 @@ def test_creation_projet_lie_a_la_demande(client, auth_headers, monkeypatch):
     reponse = client.post(f"/api/v1/actions/{id_manuelle}/projet-lie", headers=auth_headers)
     assert reponse.status_code == 400
     assert "BlueKango" in reponse.json()["detail"]
+
+
+def test_projet_bk_transversal_visible_avec_si_actif(client, auth_headers, monkeypatch):
+    """Régression : un projet BlueKango sans rattachement SI (aucun « site concerné »
+    ne porte le nom d'un SI) doit rester visible dans le suivi des projets, y compris
+    avec un SI actif sélectionné (paramètre si_id) ou un compte à périmètre restreint."""
+    saisies = [
+        {
+            "n_de_saisie": 501,
+            "statut": "En cours",
+            "statut_2": "En cours",
+            "concat_n_et_nom_de_laction": "501 - Migration messagerie",
+            "nom_de_laction_pour_avoir_de_laide_pour_formuler_v": "Migration messagerie",
+            "priorite": "Haute",
+            "date_de_debut": "02/03/2026",
+            "date_de_fin_previsionnelle": "31/12/2099",
+            # site BK qui ne correspond à aucun SI de PilotageSI
+            "sites_concernes_choix_multiple_possible": "Direction Générale",
+        },
+        {
+            "n_de_saisie": 502,
+            "statut": "En cours",
+            "statut_2": "En cours",
+            "concat_n_et_nom_de_laction": "502 - Refonte du parc",
+            "nom_de_laction_pour_avoir_de_laide_pour_formuler_v": "Refonte du parc",
+            "priorite": "Moyenne",
+            "date_de_debut": "02/03/2026",
+            "date_de_fin_previsionnelle": "31/12/2099",
+            # site BK apparié au SI « SSIAD » (id 4)
+            "sites_concernes_choix_multiple_possible": "SSIAD",
+        },
+    ]
+
+    def faux_export(url, jeton, export_id, since=None, timeout=bluekango_service.TIMEOUT_DEFAUT):
+        return json.loads(json.dumps(saisies))
+
+    monkeypatch.setattr(bluekango_service, "obtenir_jeton", lambda *a, **k: "jeton-factice")
+    monkeypatch.setattr(bluekango_service, "exporter_saisies", faux_export)
+
+    reponse = client.put(
+        "/api/v1/bluekango/config",
+        json={"url": "https://app.bluekango.com/hplh_Levre/", "export_id": 13, "login": "svc-api", "mot_de_passe": "S3cret!"},
+        headers=auth_headers,
+    )
+    assert reponse.status_code == 200, reponse.text
+    reponse = client.post("/api/v1/bluekango/importer", json={"depuis_dernier": False}, headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+
+    projet_501 = client.get(
+        f"/api/v1/projets/{_action_par_reference(client, auth_headers, 'BK-501')['projet_id']}",
+        headers=auth_headers,
+    ).json()
+    projet_502 = client.get(
+        f"/api/v1/projets/{_action_par_reference(client, auth_headers, 'BK-502')['projet_id']}",
+        headers=auth_headers,
+    ).json()
+    # 501 : site non reconnu → aucun rattachement ; 502 : hérite du site apparié
+    assert projet_501["si_ids"] == []
+    assert projet_502["si_ids"] == [4]
+
+    # SI actif sélectionné : le projet transversal 501 reste visible, 502 filtré sur SI 4
+    synthese = client.get("/api/v1/projets/synthese?si_id=1", headers=auth_headers).json()
+    ids = {s["id"] for s in synthese}
+    assert projet_501["id"] in ids
+    assert projet_502["id"] not in ids
+
+    liste = client.get("/api/v1/projets?origine=bluekango&si_id=1", headers=auth_headers).json()
+    assert any(p["id"] == projet_501["id"] for p in liste)
+
+
+def test_projet_bk_rattachements_reparation_import(client, auth_headers, monkeypatch):
+    """Auto-réparation : un projet BlueKango qui a perdu ses rattachements SI
+    (créé avant la reconnaissance des sites) les récupère au prochain import."""
+    saisies = [
+        {
+            "n_de_saisie": 601,
+            "statut": "En cours",
+            "statut_2": "En cours",
+            "concat_n_et_nom_de_laction": "601 - Sauvegarde externalisée",
+            "nom_de_laction_pour_avoir_de_laide_pour_formuler_v": "Sauvegarde externalisée",
+            "priorite": "Haute",
+            "date_de_debut": "02/03/2026",
+            "date_de_fin_previsionnelle": "31/12/2099",
+            "sites_concernes_choix_multiple_possible": "SSIAD",
+        },
+    ]
+
+    def faux_export(url, jeton, export_id, since=None, timeout=bluekango_service.TIMEOUT_DEFAUT):
+        return json.loads(json.dumps(saisies))
+
+    monkeypatch.setattr(bluekango_service, "obtenir_jeton", lambda *a, **k: "jeton-factice")
+    monkeypatch.setattr(bluekango_service, "exporter_saisies", faux_export)
+
+    reponse = client.put(
+        "/api/v1/bluekango/config",
+        json={"url": "https://app.bluekango.com/hplh_Levre/", "export_id": 13, "login": "svc-api", "mot_de_passe": "S3cret!"},
+        headers=auth_headers,
+    )
+    assert reponse.status_code == 200, reponse.text
+    reponse = client.post("/api/v1/bluekango/importer", json={"depuis_dernier": False}, headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+
+    id_action = _action_par_reference(client, auth_headers, "BK-601")["id"]
+    id_projet = _action_par_reference(client, auth_headers, "BK-601")["projet_id"]
+
+    # Simulation d'un projet créé avant la reconnaissance des sites : sans rattachement
+    import asyncio
+
+    from sqlalchemy import delete
+
+    from app.core.database import AsyncSessionLocal
+    from app.models.si import RattachementSI
+
+    async def _detacher():
+        async with AsyncSessionLocal() as session:
+            await session.execute(
+                delete(RattachementSI).where(
+                    RattachementSI.objet_type == "projet", RattachementSI.objet_id == id_projet
+                )
+            )
+            await session.commit()
+
+    asyncio.run(_detacher())
+    projet = client.get(f"/api/v1/projets/{id_projet}", headers=auth_headers).json()
+    assert projet["si_ids"] == []
+
+    # Prochain import (mise à jour) → le projet récupère les rattachements de l'action
+    reponse = client.post("/api/v1/bluekango/importer", json={"depuis_dernier": True}, headers=auth_headers)
+    assert reponse.status_code == 200, reponse.text
+    projet = client.get(f"/api/v1/projets/{id_projet}", headers=auth_headers).json()
+    assert projet["si_ids"] == [4]
