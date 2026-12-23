@@ -17,7 +17,7 @@ from app.schemas.projet import (
     TacheCommentaireRead, TacheCreate, TacheRead, TacheUpdate,
 )
 from app.services.import_service import executer_import
-from app.services.si_service import get_si_ids, log_audit, set_si_ids, filtre_si
+from app.services.si_service import get_si_ids, log_audit, set_si_ids
 
 router = APIRouter(prefix="/projets", tags=["projets"], dependencies=[Depends(require_roles("dsi", "direction", "auditeur", "utilisateur"))])
 ressources_router = APIRouter(prefix="/ressources", tags=["ressources"])
@@ -56,6 +56,45 @@ async def _recalcul_avancement(db, projet_id: int) -> None:
             pass
 
 
+async def _projets_visibles(
+    db, perimetre: list[int], si_id: int | None, origine: str | None = None,
+) -> list[Projet]:
+    """Projets visibles selon le périmètre SI de l'utilisateur et le SI actif.
+
+    Un projet **d'origine BlueKango sans aucun rattachement SI** est considéré
+    comme transversal (aucun « site concerné » ne portait le nom d'un SI lors de
+    l'import) : il est visible dans tous les SI, y compris avec un SI actif
+    sélectionné ou un compte à périmètre restreint. Les projets manuels sans SI
+    restent masqués par les filtres (comportement historique conservé).
+    """
+    query = select(Projet).order_by(Projet.nom)
+    if origine:
+        query = query.where(Projet.origine == origine)
+    projets = (await db.scalars(query)).all()
+    if not perimetre and not si_id:
+        return list(projets)
+    liens = (await db.scalars(
+        select(RattachementSI).where(RattachementSI.objet_type == "projet")
+    )).all()
+    par_projet: dict[int, set[int]] = {}
+    for rattachement in liens:
+        par_projet.setdefault(rattachement.objet_id, set()).add(rattachement.si_id)
+    visibles: list[Projet] = []
+    for projet in projets:
+        si_du_projet = par_projet.get(projet.id, set())
+        if not si_du_projet:
+            if projet.origine != "bluekango":
+                continue
+            visibles.append(projet)
+            continue
+        if perimetre and not (si_du_projet & set(perimetre)):
+            continue
+        if si_id and si_id not in si_du_projet:
+            continue
+        visibles.append(projet)
+    return visibles
+
+
 @router.get("", response_model=list[ProjetRead])
 async def liste_projets(
     db: DbDep, user: UserDep, si_id: int | None = None, statut: str | None = None,
@@ -63,19 +102,12 @@ async def liste_projets(
 ):
     """Liste des projets. Par défaut, les projets synchronisés depuis BlueKango sont exclus
     (ils sont gérés dans la rubrique BlueKango) ; passer origine="bluekango" pour les inclure."""
-    query = select(Projet).order_by(Projet.nom)
     perimetre = await get_user_si_ids(db, user)
-    query = filtre_si(query, "projet", perimetre, Projet.id)
+    projets = await _projets_visibles(db, perimetre, si_id, origine)
+    if not origine:
+        projets = [p for p in projets if p.origine != "bluekango"]
     if statut:
-        query = query.where(Projet.statut == statut)
-    if origine:
-        query = query.where(Projet.origine == origine)
-    else:
-        query = query.where(Projet.origine != "bluekango")
-    projets = (await db.scalars(query)).all()
-    if si_id:
-        ids = set((await db.scalars(select(RattachementSI.objet_id).where(RattachementSI.objet_type == "projet", RattachementSI.si_id == si_id))).all())
-        projets = [p for p in projets if p.id in ids]
+        projets = [p for p in projets if p.statut == statut]
     return [await _projet_read(db, p) for p in projets]
 
 
@@ -112,13 +144,8 @@ async def synthese_projets(db: DbDep, user: UserDep, si_id: int | None = None):
     projets synchronisés depuis BlueKango), avec avancement, budgets et charges."""
     from datetime import date as _date
 
-    query = select(Projet).order_by(Projet.nom)
     perimetre = await get_user_si_ids(db, user)
-    query = filtre_si(query, "projet", perimetre, Projet.id)
-    projets = (await db.scalars(query)).all()
-    if si_id:
-        ids = set((await db.scalars(select(RattachementSI.objet_id).where(RattachementSI.objet_type == "projet", RattachementSI.si_id == si_id))).all())
-        projets = [p for p in projets if p.id in ids]
+    projets = await _projets_visibles(db, perimetre, si_id)
 
     projets_ids = [p.id for p in projets]
 

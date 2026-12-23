@@ -30,7 +30,7 @@ from app.models.projet import Projet
 from app.models.si import SI, Utilisateur
 from app.models.ops import Parametre
 from app.services.chiffrement import chiffrer, dechiffrer
-from app.services.si_service import log_audit, set_si_ids
+from app.services.si_service import get_si_ids, log_audit, set_si_ids
 
 logger = logging.getLogger(__name__)
 
@@ -341,13 +341,27 @@ async def _code_projet_unique(db: AsyncSession, projet: Projet) -> str:
 
 
 async def _synchroniser_projet(db: AsyncSession, utilisateur_id: int | None, entree: dict,
-                               n_saisie: int, champs: dict) -> Projet:
+                               n_saisie: int, champs: dict,
+                               si_ids_fallback: list[int] | None = None) -> Projet:
     """Crée ou met à jour le projet lié à une saisie BlueKango (même fonctionnement
-    que Projets : tâches, budget, Gantt, documents GED, commentaires)."""
+    que Projets : tâches, budget, Gantt, documents GED, commentaires).
+
+    Rattachements SI : sites concernés ↔ noms des SI ; si aucun site ne porte le
+    nom d'un SI, héritage des rattachements de l'action (`si_ids_fallback`). À
+    la mise à jour, les rattachements ne sont (re)posés que si le projet n'en a
+    aucun (auto-réparation, les choix locaux sont préservés)."""
     projet = (await db.scalars(
         select(Projet).where(Projet.origine == "bluekango", Projet.objet_origine_id == n_saisie)
     )).first()
     statut = STATUT_PROJET_PAR_ETAT.get(champs["etat"], "en_cours")
+    # sites concernés ↔ noms des SI, sinon héritage des rattachements de l'action
+    sis = (await db.scalars(select(SI))).all()
+    si_par_nom = {sans_accents(s.nom): s.id for s in sis}
+    si_ids = [si_par_nom[sans_accents(site)] for site in extraire_noms(
+        entree.get("sites_concernes_choix_multiple_possible")
+    ) if sans_accents(site) in si_par_nom]
+    if not si_ids and si_ids_fallback:
+        si_ids = list(si_ids_fallback)
     if projet is None:
         projet = Projet(
             nom=str(champs["libelle"])[:200],
@@ -363,12 +377,6 @@ async def _synchroniser_projet(db: AsyncSession, utilisateur_id: int | None, ent
         projet.code = await _code_projet_unique(db, projet)
         db.add(projet)
         await db.flush()
-        # mêmes rattachements SI que l'action (sites concernés ↔ noms des SI)
-        sis = (await db.scalars(select(SI))).all()
-        si_par_nom = {sans_accents(s.nom): s.id for s in sis}
-        si_ids = [si_par_nom[sans_accents(site)] for site in extraire_noms(
-            entree.get("sites_concernes_choix_multiple_possible")
-        ) if sans_accents(site) in si_par_nom]
         if si_ids:
             await set_si_ids(db, "projet", projet.id, si_ids)
         await log_audit(db, utilisateur_id, "CREATE", "projet_bluekango", projet.id,
@@ -382,6 +390,9 @@ async def _synchroniser_projet(db: AsyncSession, utilisateur_id: int | None, ent
         projet.date_fin = champs["date_cible"]
         if champs["etat"] == "terminee":
             projet.avancement = 100
+        # auto-réparation : projet sans aucun rattachement SI (imports anciens)
+        if si_ids and not await get_si_ids(db, "projet", projet.id):
+            await set_si_ids(db, "projet", projet.id, si_ids)
         await log_audit(db, utilisateur_id, "UPDATE", "projet_bluekango", projet.id,
                         {"code": projet.code, "n_saisie": n_saisie, "statut": statut}, None)
     return projet
@@ -462,6 +473,7 @@ async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: li
         action = (await db.scalars(
             select(Action).where(Action.origine == "bluekango", Action.objet_origine_id == n_saisie)
         )).first()
+        si_ids_action: list[int] = []
 
         if action is None:
             action = Action(
@@ -487,6 +499,7 @@ async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: li
             ) if sans_accents(site) in si_par_nom]
             if si_ids:
                 await set_si_ids(db, "action", action.id, si_ids)
+                si_ids_action = si_ids
             creees += 1
             await log_audit(db, utilisateur_id, "CREATE", "action_bluekango", action.id,
                             {"reference": action.reference, "n_saisie": n_saisie}, None)
@@ -503,9 +516,15 @@ async def synchroniser(db: AsyncSession, utilisateur_id: int | None, saisies: li
             action.source_data = _champs_source(entree)
             # les anciens imports (sans projet) sont rattachés au prochain import
             action.projet_id = projet.id
+            si_ids_action = await get_si_ids(db, "action", action.id)
             mises_a_jour += 1
             await log_audit(db, utilisateur_id, "UPDATE", "action_bluekango", action.id,
                             {"reference": action.reference, "n_saisie": n_saisie, "etat": etat}, None)
+
+        # Le projet hérite des rattachements SI de l'action s'il n'en a aucun
+        # (auto-réparation des projets créés avant la reconnaissance des sites)
+        if si_ids_action and not await get_si_ids(db, "projet", projet.id):
+            await set_si_ids(db, "projet", projet.id, si_ids_action)
 
     await log_audit(db, utilisateur_id, "CREATE", "bluekango_import", None,
                     {"creees": creees, "mises_a_jour": mises_a_jour, "ignorees": ignorees}, None)
@@ -547,7 +566,10 @@ async def lier_projet(db: AsyncSession, utilisateur_id: int | None, action: Acti
         "date_debut": normalise_date(entree.get("date_de_debut")),
         "date_cible": action.date_cible,
     }
-    projet = await _synchroniser_projet(db, utilisateur_id, entree, n_saisie, champs)
+    si_ids_action = await get_si_ids(db, "action", action.id)
+    projet = await _synchroniser_projet(
+        db, utilisateur_id, entree, n_saisie, champs, si_ids_fallback=si_ids_action
+    )
     action.projet_id = projet.id
     await log_audit(db, utilisateur_id, "UPDATE", "action_bluekango", action.id,
                     {"projet_lie": projet.id, "n_saisie": n_saisie}, None)
