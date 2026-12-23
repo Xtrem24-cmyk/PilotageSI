@@ -324,7 +324,7 @@ async def plan_continuite(db: DbDep, user: UserDep):
         support = _support(application.editeur)
         contact = ""
         if support:
-            contact = " · ".join(
+            contact = "\n".join(
                 valeur
                 for valeur in (support.contact_tel, support.contact_email)
                 if valeur
